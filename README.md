@@ -7,7 +7,7 @@ A web application that helps users manage their finances, track expenses and pla
 
 | Name | Project Role |
 | :--- | :--- |
-| Habiba Aballa | Developer |
+| Habiba Abdalla | Developer |
 | Nehad Elnagar | Requirements Engineer |
 | Florentina Hajdini | Scrum Master |
 | Zerda Öztürk | Project Owner |
