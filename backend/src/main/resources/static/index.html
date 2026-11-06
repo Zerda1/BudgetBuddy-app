@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Verwalte wiederkehrende Einnahmen und Ausgaben mit BudgetBuddy.">
+    <title>BudgetBuddy – Monatsübersicht</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+</head>
+<body>
+<main class="layout">
+    <header class="page-header">
+        <p class="eyebrow">BudgetBuddy · Dein Finanzüberblick</p>
+        <h1>Dein Budget auf einen Blick</h1>
+        <p class="intro">Verwalte deinen Startsaldo und plane regelmäßige Einnahmen und Ausgaben.</p>
+    </header>
+
+    <section class="card" aria-labelledby="balance-heading">
+        <h2 id="balance-heading">Startsaldo</h2>
+        <form id="opening-balance-form" class="form-grid">
+            <label for="opening-amount">Betrag in Euro</label>
+            <input id="opening-amount" name="amount" type="number" step="0.01" required>
+            <label for="opening-date">Gültig ab</label>
+            <input id="opening-date" name="effectiveDate" type="date" required>
+            <button type="submit">Startsaldo speichern</button>
+        </form>
+        <p id="opening-message" class="message" role="status" aria-live="polite"></p>
+        <p class="disclaimer">Der Kontostand ist eine Schätzung auf Basis deiner Angaben – kein Live-Kontostand deiner Bank.</p>
+    </section>
+
+    <section class="card" aria-labelledby="overview-heading">
+        <div class="section-heading">
+            <h2 id="overview-heading">Monatsübersicht</h2>
+            <label for="overview-month">Monat
+                <input id="overview-month" type="month">
+            </label>
+        </div>
+        <p id="overview-message" class="message" role="status" aria-live="polite"></p>
+        <dl id="overview-values" class="summary-grid" aria-live="polite"></dl>
+        <p class="disclaimer">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats.</p>
+        <h3>Geplante Fälligkeiten</h3>
+        <ul id="planned-list" class="item-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="recurring-heading">
+        <h2 id="recurring-heading">Wiederkehrende Einnahmen und Fixkosten</h2>
+        <form id="recurring-form" class="form-grid">
+            <input id="recurring-id" type="hidden">
+            <label for="recurring-description">Beschreibung</label>
+            <input id="recurring-description" name="description" maxlength="160" required>
+            <label for="recurring-amount">Betrag in Euro</label>
+            <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required>
+            <label for="recurring-category">Kategorie</label>
+            <input id="recurring-category" name="category" maxlength="80" required>
+            <label for="recurring-type">Art</label>
+            <select id="recurring-type" name="type" required>
+                <option value="EXPENSE">Fixkosten / Ausgabe</option>
+                <option value="INCOME">Einnahme</option>
+            </select>
+            <label for="recurring-date">Nächste Fälligkeit</label>
+            <input id="recurring-date" name="nextOccurrenceDate" type="date" required>
+            <div class="button-row">
+                <button id="recurring-submit" type="submit">Monatliche Position anlegen</button>
+                <button id="recurring-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
+            </div>
+        </form>
+        <p id="recurring-message" class="message" role="status" aria-live="polite"></p>
+        <ul id="recurring-list" class="item-list"></ul>
+    </section>
+</main>
+</body>
+</html>
