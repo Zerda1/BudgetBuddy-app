@@ -1,0 +1,249 @@
+const openingForm = document.querySelector("#opening-balance-form");
+const openingAmount = document.querySelector("#opening-amount");
+const openingDate = document.querySelector("#opening-date");
+const openingMessage = document.querySelector("#opening-message");
+const recurringForm = document.querySelector("#recurring-form");
+const recurringId = document.querySelector("#recurring-id");
+const recurringMessage = document.querySelector("#recurring-message");
+const recurringList = document.querySelector("#recurring-list");
+const recurringSubmit = document.querySelector("#recurring-submit");
+const recurringCancel = document.querySelector("#recurring-cancel");
+const overviewMonth = document.querySelector("#overview-month");
+const overviewMessage = document.querySelector("#overview-message");
+const overviewValues = document.querySelector("#overview-values");
+const plannedList = document.querySelector("#planned-list");
+
+const today = new Date();
+const localDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0")
+].join("-");
+openingDate.value = localDate;
+document.querySelector("#recurring-date").value = localDate;
+overviewMonth.value = localDate.slice(0, 7);
+
+const currency = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+
+function showMessage(element, text, isError = false) {
+    element.textContent = text;
+    element.dataset.error = String(isError);
+}
+
+async function request(url, options) {
+    const response = await fetch(url, options);
+    const bodyText = await response.text();
+    const body = bodyText ? JSON.parse(bodyText) : null;
+    if (!response.ok) {
+        const detail = body?.detail ?? "Die Anfrage ist fehlgeschlagen.";
+        throw new Error(detail);
+    }
+    return body;
+}
+
+async function loadOpeningBalance() {
+    try {
+        const balance = await request("/api/opening-balance");
+        if (balance.amount !== null) {
+            openingAmount.value = balance.amount;
+            openingDate.value = balance.effectiveDate;
+        }
+    } catch (error) {
+        showMessage(openingMessage, error.message, true);
+    }
+}
+
+openingForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!openingForm.reportValidity()) return;
+
+    try {
+        await request("/api/opening-balance", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                amount: Number(openingAmount.value),
+                effectiveDate: openingDate.value
+            })
+        });
+        showMessage(openingMessage, "Dein Startsaldo wurde gespeichert.");
+        await loadOverview();
+    } catch (error) {
+        showMessage(openingMessage, error.message, true);
+    }
+});
+
+function addSummaryValue(label, value) {
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = label;
+    detail.textContent = value;
+    overviewValues.append(term, detail);
+}
+
+function renderPlanned(occurrences) {
+    plannedList.replaceChildren();
+    if (occurrences.length === 0) {
+        const empty = document.createElement("li");
+        empty.textContent = "Für diesen Monat sind keine wiederkehrenden Fälligkeiten geplant.";
+        plannedList.append(empty);
+        return;
+    }
+
+    occurrences.forEach((occurrence) => {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        const button = document.createElement("button");
+        label.textContent = `${occurrence.date}: ${occurrence.description} · ${occurrence.category} · ${currency.format(occurrence.amount)} · ${occurrence.type === "INCOME" ? "Einnahme" : "Ausgabe"}`;
+        button.textContent = occurrence.type === "INCOME" ? "Als erhalten markieren" : "Als bezahlt markieren";
+        button.className = "secondary";
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+            try {
+                await request(`/api/recurring-items/${occurrence.recurringItemId}/occurrences/${occurrence.date}/complete`, {
+                    method: "POST"
+                });
+                showMessage(overviewMessage, "Fälligkeit als abgeschlossen erfasst.");
+                await Promise.all([loadOverview(), loadRecurringItems()]);
+            } catch (error) {
+                showMessage(overviewMessage, error.message, true);
+                button.disabled = false;
+            }
+        });
+        row.append(label, button);
+        plannedList.append(row);
+    });
+}
+
+async function loadOverview() {
+    if (!overviewMonth.value) return;
+    try {
+        const overview = await request(`/api/overview?month=${encodeURIComponent(overviewMonth.value)}`);
+        overviewValues.replaceChildren();
+        addSummaryValue("Einnahmen abgeschlossen", currency.format(overview.completedIncome));
+        addSummaryValue("Ausgaben abgeschlossen", currency.format(overview.completedExpenses));
+        addSummaryValue("Saldo im Monat", currency.format(overview.completedNet));
+        addSummaryValue(
+            "Geschätzter Kontostand",
+            overview.hasOpeningBalance ? currency.format(overview.estimatedBalance) : "Noch kein Startsaldo festgelegt"
+        );
+        addSummaryValue("Geplante Einnahmen", currency.format(overview.plannedIncome));
+        addSummaryValue("Geplante Ausgaben", currency.format(overview.plannedExpenses));
+        addSummaryValue("Geplant verbleibend", currency.format(overview.plannedRemaining));
+        showMessage(
+            overviewMessage,
+            overview.hasMonthlyData
+                ? ""
+                : "Für diesen Monat gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten."
+        );
+        renderPlanned(overview.plannedOccurrences);
+    } catch (error) {
+        showMessage(overviewMessage, error.message, true);
+    }
+}
+
+function makeButton(label, action, className = "secondary") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+}
+
+function editRecurringItem(item) {
+    recurringId.value = item.id;
+    document.querySelector("#recurring-description").value = item.description;
+    document.querySelector("#recurring-amount").value = item.amount;
+    document.querySelector("#recurring-category").value = item.category;
+    document.querySelector("#recurring-type").value = item.type;
+    document.querySelector("#recurring-date").value = item.nextOccurrenceDate;
+    recurringSubmit.textContent = "Änderungen speichern";
+    recurringCancel.hidden = false;
+    recurringForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function resetRecurringForm() {
+    recurringForm.reset();
+    recurringId.value = "";
+    document.querySelector("#recurring-date").value = localDate;
+    recurringSubmit.textContent = "Monatliche Position anlegen";
+    recurringCancel.hidden = true;
+}
+
+async function loadRecurringItems() {
+    try {
+        const items = await request("/api/recurring-items");
+        recurringList.replaceChildren();
+        if (items.length === 0) {
+            const empty = document.createElement("li");
+            empty.textContent = "Noch keine wiederkehrenden Positionen angelegt.";
+            recurringList.append(empty);
+            return;
+        }
+
+        items.forEach((item) => {
+            const row = document.createElement("li");
+            const label = document.createElement("span");
+            label.textContent = `${item.description} · ${item.category} · ${currency.format(item.amount)} · ${item.type === "INCOME" ? "Einnahme" : "Ausgabe"} · nächste Fälligkeit ${item.nextOccurrenceDate} · ${item.active ? "aktiv" : "pausiert"}`;
+            row.append(label);
+            row.append(makeButton("Bearbeiten", () => editRecurringItem(item)));
+            row.append(makeButton(item.active ? "Pausieren" : "Fortsetzen", async () => {
+                try {
+                    await request(`/api/recurring-items/${item.id}/active?value=${!item.active}`, { method: "PATCH" });
+                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                } catch (error) {
+                    showMessage(recurringMessage, error.message, true);
+                }
+            }));
+            row.append(makeButton("Löschen", async () => {
+                try {
+                    await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
+                    showMessage(recurringMessage, "Wiederkehrende Position gelöscht.");
+                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                } catch (error) {
+                    showMessage(recurringMessage, error.message, true);
+                }
+            }));
+            recurringList.append(row);
+        });
+    } catch (error) {
+        showMessage(recurringMessage, error.message, true);
+    }
+}
+
+recurringForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!recurringForm.reportValidity()) return;
+    recurringSubmit.disabled = true;
+    const id = recurringId.value;
+    const payload = {
+        description: document.querySelector("#recurring-description").value,
+        amount: Number(document.querySelector("#recurring-amount").value),
+        category: document.querySelector("#recurring-category").value,
+        type: document.querySelector("#recurring-type").value,
+        nextOccurrenceDate: document.querySelector("#recurring-date").value
+    };
+
+    try {
+        await request(id ? `/api/recurring-items/${id}` : "/api/recurring-items", {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        showMessage(recurringMessage, id ? "Position aktualisiert." : "Monatliche Position angelegt.");
+        resetRecurringForm();
+        await Promise.all([loadRecurringItems(), loadOverview()]);
+    } catch (error) {
+        showMessage(recurringMessage, error.message, true);
+    } finally {
+        recurringSubmit.disabled = false;
+    }
+});
+
+recurringCancel.addEventListener("click", resetRecurringForm);
+overviewMonth.addEventListener("change", loadOverview);
+
+loadOpeningBalance();
+loadRecurringItems();
+loadOverview();
