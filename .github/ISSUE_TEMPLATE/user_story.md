@@ -31,5 +31,5 @@ As a [user], I want [capability], so that [benefit].
 ## Notes
 <!-- Add designs, dependencies, or examples here. -->
 
-## Epic
-<!-- Name the epic and link this issue as its sub-issue. Set the priority with a label (priority: MVP / priority: later), not in the title. -->
+## Feature
+<!-- Name the feature and link this issue as its sub-issue. Set the priority with a label (priority: MVP / priority: later), not in the title. -->
