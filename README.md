@@ -3,6 +3,33 @@
 ## Project Description
 A web application that helps users manage their finances, track expenses and plan their budget efficiently.
 
+## Product scope
+
+BudgetBuddy is a personal monthly-budget app for young adults. Users enter
+transactions and recurring items themselves; the estimated balance is not a
+live bank balance. Bank connections and shared household budgets are outside
+the current MVP scope.
+
+The MVP combines one-time income and expenses, recurring income and fixed
+expenses, an opening balance, and a monthly overview in one application.
+Planned follow-up work includes CSV import, with PDF import and spending
+insights as later enhancements.
+
+## One application entry point
+
+The Spring Boot application is the sole app to run. Its frontend lives in
+`backend/src/main/resources/static/` and is served at `http://localhost:8080`.
+There is no separate root-level HTML app to launch.
+
+## Branch model
+
+Use `main` as the shared integration branch and create short-lived
+`feature/<name>` branches for individual changes. Merge reviewed work back to
+`main` through pull requests. The `features` branch currently contains the
+Spring Boot MVP; `feature/monthly-budget-mvp` contains the same implementation.
+After the MVP is merged into `main`, avoid keeping both as parallel,
+long-lived integration branches.
+
 ## MVP implementation
 
 The backend uses Java 21, Spring Boot 3.4, and Maven. Its static HTML, CSS, and
@@ -20,10 +47,15 @@ The current vertical slice covers:
 - [#13: View a monthly financial overview](https://github.com/Zerda1/BudgetBuddy-app/issues/13):
   shows completed and planned totals for the selected month, plus the estimated
   balance based on the opening balance and completed transactions.
+- One-time income and expense entries can be created, edited, and deleted in
+  the same Spring Boot application. They are included in the monthly overview
+  and estimated balance.
 
 The interface labels the balance as an estimate, not a live bank balance.
-Completed transactions currently come from confirmed recurring occurrences;
-individual expense entry is tracked separately in [#4](https://github.com/Zerda1/BudgetBuddy-app/issues/4).
+Recurring occurrences and one-time transactions are shown separately so
+recurring entries cannot accidentally be edited as independent bookings.
+Spring Boot serves the only application UI from
+`backend/src/main/resources/static`; run that application to use BudgetBuddy.
 
 ### Run locally
 
@@ -56,8 +88,7 @@ mvn verify
 | Florentina Hajdini | Scrum Master |
 | Zerda Öztürk | Product Owner |
 
-## Planned Features
-- Expense Tracking
-- Budget Planning
-- Financial Analytics
-- Category Management
+## Next planned features
+- CSV transaction import
+- PDF statement import (later)
+- Spending pattern recognition and savings insights (later)

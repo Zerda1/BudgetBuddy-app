@@ -43,6 +43,33 @@
         <ul id="planned-list" class="item-list"></ul>
     </section>
 
+    <section class="card" aria-labelledby="transaction-heading">
+        <h2 id="transaction-heading">Einmalige Einnahmen und Ausgaben</h2>
+        <form id="transaction-form" class="form-grid">
+            <input id="transaction-id" type="hidden">
+            <label for="transaction-description">Beschreibung</label>
+            <input id="transaction-description" name="description" maxlength="160" required>
+            <label for="transaction-amount">Betrag in Euro</label>
+            <input id="transaction-amount" name="amount" type="number" min="0.01" step="0.01" required>
+            <label for="transaction-category">Kategorie</label>
+            <input id="transaction-category" name="category" maxlength="80" required>
+            <label for="transaction-type">Art</label>
+            <select id="transaction-type" name="type" required>
+                <option value="EXPENSE">Ausgabe</option>
+                <option value="INCOME">Einnahme</option>
+            </select>
+            <label for="transaction-date">Datum</label>
+            <input id="transaction-date" name="transactionDate" type="date" required>
+            <div class="button-row">
+                <button id="transaction-submit" type="submit">Buchung speichern</button>
+                <button id="transaction-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
+            </div>
+        </form>
+        <p id="transaction-message" class="message" role="status" aria-live="polite"></p>
+        <h3>Buchungen im ausgewählten Monat</h3>
+        <ul id="transaction-list" class="item-list"></ul>
+    </section>
+
     <section class="card" aria-labelledby="recurring-heading">
         <h2 id="recurring-heading">Wiederkehrende Einnahmen und Fixkosten</h2>
         <form id="recurring-form" class="form-grid">

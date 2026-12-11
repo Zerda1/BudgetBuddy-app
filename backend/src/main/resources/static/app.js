@@ -12,6 +12,12 @@ const overviewMonth = document.querySelector("#overview-month");
 const overviewMessage = document.querySelector("#overview-message");
 const overviewValues = document.querySelector("#overview-values");
 const plannedList = document.querySelector("#planned-list");
+const transactionForm = document.querySelector("#transaction-form");
+const transactionId = document.querySelector("#transaction-id");
+const transactionMessage = document.querySelector("#transaction-message");
+const transactionList = document.querySelector("#transaction-list");
+const transactionSubmit = document.querySelector("#transaction-submit");
+const transactionCancel = document.querySelector("#transaction-cancel");
 
 const today = new Date();
 const localDate = [
@@ -21,6 +27,7 @@ const localDate = [
 ].join("-");
 openingDate.value = localDate;
 document.querySelector("#recurring-date").value = localDate;
+document.querySelector("#transaction-date").value = localDate;
 overviewMonth.value = localDate.slice(0, 7);
 
 const currency = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -142,6 +149,94 @@ async function loadOverview() {
     }
 }
 
+function editTransaction(transaction) {
+    transactionId.value = transaction.id;
+    document.querySelector("#transaction-description").value = transaction.description;
+    document.querySelector("#transaction-amount").value = transaction.amount;
+    document.querySelector("#transaction-category").value = transaction.category;
+    document.querySelector("#transaction-type").value = transaction.type;
+    document.querySelector("#transaction-date").value = transaction.transactionDate;
+    transactionSubmit.textContent = "Änderungen speichern";
+    transactionCancel.hidden = false;
+    transactionForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function resetTransactionForm() {
+    transactionForm.reset();
+    transactionId.value = "";
+    document.querySelector("#transaction-date").value = localDate;
+    transactionSubmit.textContent = "Buchung speichern";
+    transactionCancel.hidden = true;
+}
+
+async function loadTransactions() {
+    if (!overviewMonth.value) return;
+    try {
+        const transactions = await request(
+            `/api/transactions?month=${encodeURIComponent(overviewMonth.value)}`
+        );
+        transactionList.replaceChildren();
+        if (transactions.length === 0) {
+            const empty = document.createElement("li");
+            empty.textContent = "Für diesen Monat gibt es noch keine einzelnen Buchungen.";
+            transactionList.append(empty);
+            return;
+        }
+
+        transactions.forEach((transaction) => {
+            const row = document.createElement("li");
+            const label = document.createElement("span");
+            label.textContent = `${transaction.transactionDate}: ${transaction.description} · ${transaction.category} · ${currency.format(transaction.amount)} · ${transaction.type === "INCOME" ? "Einnahme" : "Ausgabe"}`;
+            row.append(label);
+            row.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
+            row.append(makeButton("Löschen", async () => {
+                if (!window.confirm(`Möchtest du „${transaction.description}“ wirklich löschen?`)) return;
+                try {
+                    await request(`/api/transactions/${transaction.id}`, { method: "DELETE" });
+                    showMessage(transactionMessage, "Buchung gelöscht.");
+                    await Promise.all([loadTransactions(), loadOverview()]);
+                } catch (error) {
+                    showMessage(transactionMessage, error.message, true);
+                }
+            }));
+            transactionList.append(row);
+        });
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    }
+}
+
+transactionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!transactionForm.reportValidity()) return;
+    transactionSubmit.disabled = true;
+    const id = transactionId.value;
+    const payload = {
+        description: document.querySelector("#transaction-description").value,
+        amount: Number(document.querySelector("#transaction-amount").value),
+        category: document.querySelector("#transaction-category").value,
+        type: document.querySelector("#transaction-type").value,
+        transactionDate: document.querySelector("#transaction-date").value
+    };
+
+    try {
+        await request(id ? `/api/transactions/${id}` : "/api/transactions", {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        showMessage(transactionMessage, id ? "Buchung aktualisiert." : "Buchung gespeichert.");
+        resetTransactionForm();
+        await Promise.all([loadTransactions(), loadOverview()]);
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    } finally {
+        transactionSubmit.disabled = false;
+    }
+});
+
+transactionCancel.addEventListener("click", resetTransactionForm);
+
 function makeButton(label, action, className = "secondary") {
     const button = document.createElement("button");
     button.type = "button";
@@ -242,8 +337,12 @@ recurringForm.addEventListener("submit", async (event) => {
 });
 
 recurringCancel.addEventListener("click", resetRecurringForm);
-overviewMonth.addEventListener("change", loadOverview);
+overviewMonth.addEventListener("change", () => {
+    loadOverview();
+    loadTransactions();
+});
 
 loadOpeningBalance();
 loadRecurringItems();
 loadOverview();
+loadTransactions();

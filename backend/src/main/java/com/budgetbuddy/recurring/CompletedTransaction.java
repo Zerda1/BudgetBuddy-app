@@ -62,6 +62,28 @@ public class CompletedTransaction {
         this.occurrenceDate = occurrenceDate;
     }
 
+    public CompletedTransaction(
+            String description,
+            BigDecimal amount,
+            String category,
+            TransactionType type,
+            LocalDate transactionDate
+    ) {
+        this.description = description;
+        this.amount = amount;
+        this.category = category;
+        this.type = type;
+        this.transactionDate = transactionDate;
+    }
+
+    public void update(String description, BigDecimal amount, String category, TransactionType type, LocalDate date) {
+        this.description = description;
+        this.amount = amount;
+        this.category = category;
+        this.type = type;
+        this.transactionDate = date;
+    }
+
     public Long getId() {
         return id;
     }
