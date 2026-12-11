@@ -28,3 +28,18 @@ Target user in all stories: *a young adult managing my personal finances*.
 New stories use the issue template in `.github/ISSUE_TEMPLATE/user_story.md`, which contains the Definition of Ready and Definition of Done.
 
 `scripts/backlog/apply.sh` applies this structure to GitHub (labels, milestones, epics, story texts). `scripts/backlog/split-6-12.sh` splits #6 and #12 as recommended in review #16. `scripts/backlog/split-14.sh` moves duplicate detection out of #14. `scripts/backlog/epics-to-features.sh` turns the epics into 3 features. All scripts are safe to run again.
+
+## Estimates
+
+Story points are labels `SP: 1` … `SP: 21` (modified Fibonacci, Unit 4), set by `scripts/backlog/estimates.sh`.
+The team confirms or changes them in Planning Poker by swapping the label.
+
+| SP | Stories |
+|---|---|
+| 2 | #26, #28 |
+| 3 | #4, #5, #6 |
+| 5 | #11, #12, #9, #25 |
+| 8 | #13, #14, #27, #7, #8, #19 |
+| 13 | #15 |
+
+Sprint 1 (MVP core): 37 SP · Sprint 2 (import & quality): 16 SP.
