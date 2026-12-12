@@ -49,6 +49,58 @@ document.querySelector("#recurring-date").value = localDate;
 document.querySelector("#transaction-date").value = localDate;
 overviewMonth.value = localDate.slice(0, 7);
 
+// ---------- Month picker ----------
+// Two selects plus arrows instead of <input type="month">, which Safari and
+// Firefox on desktop do not support. The chosen month is kept in the hidden
+// field #overview-month as "YYYY-MM"; a "change" event tells the rest of the page.
+const monthSelect = document.querySelector("#month-select");
+const yearSelect = document.querySelector("#year-select");
+const monthNames = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat("de-DE", { month: "long" }).format(new Date(2000, index, 1)));
+
+monthNames.forEach((name, index) => {
+    const option = document.createElement("option");
+    option.value = String(index + 1).padStart(2, "0");
+    option.textContent = name;
+    monthSelect.append(option);
+});
+
+function ensureYearOption(year) {
+    if ([...yearSelect.options].some((option) => option.value === String(year))) return;
+    const option = document.createElement("option");
+    option.value = String(year);
+    option.textContent = String(year);
+    const next = [...yearSelect.options].find((existing) => Number(existing.value) > year);
+    yearSelect.insertBefore(option, next ?? null);
+}
+
+for (let year = today.getFullYear() - 3; year <= today.getFullYear() + 3; year++) ensureYearOption(year);
+
+function syncMonthControls() {
+    const [year, month] = overviewMonth.value.split("-");
+    ensureYearOption(Number(year));
+    yearSelect.value = year;
+    monthSelect.value = month;
+}
+
+function setSelectedMonth(year, month) {
+    const date = new Date(year, month - 1, 1);
+    overviewMonth.value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    syncMonthControls();
+    overviewMonth.dispatchEvent(new Event("change"));
+}
+
+function shiftMonth(step) {
+    const [year, month] = overviewMonth.value.split("-").map(Number);
+    setSelectedMonth(year, month + step);
+}
+
+monthSelect.addEventListener("change", () => setSelectedMonth(Number(yearSelect.value), Number(monthSelect.value)));
+yearSelect.addEventListener("change", () => setSelectedMonth(Number(yearSelect.value), Number(monthSelect.value)));
+document.querySelector("#month-prev").addEventListener("click", () => shiftMonth(-1));
+document.querySelector("#month-next").addEventListener("click", () => shiftMonth(1));
+syncMonthControls();
+
 const currency = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
@@ -172,17 +224,46 @@ function typeLabel(type) {
     return type === "INCOME" ? "Einnahme" : "Ausgabe";
 }
 
+const openingSummary = document.querySelector("#opening-summary");
+const openingToggle = document.querySelector("#opening-toggle");
+const openingIntro = document.querySelector("#opening-intro");
+
+// The form is open when no opening balance exists yet; afterwards it folds
+// away behind "Startsaldo ändern" and the saved value is shown as text.
+function setOpeningFormOpen(open) {
+    openingForm.hidden = !open;
+    openingToggle.setAttribute("aria-expanded", String(open));
+    openingToggle.textContent = open ? "Abbrechen" : "Startsaldo ändern";
+}
+
+function resetOpeningForm() {
+    openingForm.reset();
+    clearFieldErrors(openingForm);
+    openingDate.value = localDate;
+}
+
 async function loadOpeningBalance() {
     try {
         const balance = await request("/api/opening-balance");
-        if (balance.amount !== null) {
-            openingAmount.value = balance.amount;
-            openingDate.value = balance.effectiveDate;
-        }
+        const hasBalance = balance.amount !== null;
+        openingSummary.textContent = hasBalance
+            ? `${currency.format(balance.amount)} ab ${formatDate(balance.effectiveDate)}`
+            : "noch nicht festgelegt";
+        openingToggle.hidden = !hasBalance;
+        openingIntro.hidden = hasBalance;
+        setOpeningFormOpen(!hasBalance);
     } catch (error) {
         showMessage(openingMessage, error.message, true);
     }
 }
+
+openingToggle.addEventListener("click", () => {
+    const open = openingForm.hidden;
+    resetOpeningForm();
+    showMessage(openingMessage, "");
+    setOpeningFormOpen(open);
+    if (open) openingAmount.focus();
+});
 
 openingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -198,9 +279,9 @@ openingForm.addEventListener("submit", async (event) => {
                 effectiveDate: openingDate.value
             })
         });
-        clearFieldErrors(openingForm);
+        resetOpeningForm();
         showMessage(openingMessage, "Dein Startsaldo wurde gespeichert.");
-        await loadOverview();
+        await Promise.all([loadOpeningBalance(), loadOverview()]);
     } catch (error) {
         showFieldErrors(openingForm, "opening", error.fieldErrors);
         showMessage(openingMessage, error.message, true);
@@ -375,7 +456,7 @@ async function loadOverview() {
         overviewValues.replaceChildren();
         if (!overview.hasOpeningBalance) {
             balanceValue.textContent = "–";
-            balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trage ihn unten unter „Startsaldo“ ein.";
+            balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trag ihn gleich hier darunter ein.";
         } else if (overview.estimatedBalance === null) {
             balanceValue.textContent = "–";
             balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
