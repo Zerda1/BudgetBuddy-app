@@ -7,6 +7,7 @@ import com.budgetbuddy.recurring.CompletedTransactionRepository;
 import com.budgetbuddy.recurring.RecurringItemService;
 import com.budgetbuddy.recurring.RecurringOccurrence;
 import com.budgetbuddy.recurring.TransactionType;
+import com.budgetbuddy.savingsgoal.SavingsGoalService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,17 +23,20 @@ public class MonthlyOverviewService {
     private final OpeningBalanceRepository openingBalances;
     private final CompletedTransactionRepository transactions;
     private final RecurringItemService recurringItems;
+    private final SavingsGoalService savingsGoals;
     private final Clock clock;
 
     public MonthlyOverviewService(
             OpeningBalanceRepository openingBalances,
             CompletedTransactionRepository transactions,
             RecurringItemService recurringItems,
+            SavingsGoalService savingsGoals,
             Clock clock
     ) {
         this.openingBalances = openingBalances;
         this.transactions = transactions;
         this.recurringItems = recurringItems;
+        this.savingsGoals = savingsGoals;
         this.clock = clock;
     }
 
@@ -61,6 +65,9 @@ public class MonthlyOverviewService {
         OpeningBalance openingBalance = openingBalances.findById(1L).orElse(null);
         BigDecimal estimatedBalance = estimatedBalance(openingBalance, monthEnd);
 
+        boolean hasSavingsGoals = !savingsGoals.list().isEmpty();
+        BigDecimal savingsNeeded = hasSavingsGoals ? savingsGoals.monthlyAmountNeededFor(month) : null;
+
         return new MonthlyOverviewResponse(
                 month,
                 income,
@@ -74,7 +81,9 @@ public class MonthlyOverviewService {
                 openingBalance != null,
                 !monthTransactions.isEmpty() || !planned.isEmpty(),
                 planned.stream().map(PlannedOccurrenceResponse::from).toList(),
-                overdue.stream().map(PlannedOccurrenceResponse::from).toList()
+                overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
+                savingsNeeded,
+                hasSavingsGoals ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null
         );
     }
 

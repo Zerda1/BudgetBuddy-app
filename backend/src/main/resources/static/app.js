@@ -22,6 +22,13 @@ const transactionType = document.querySelector("#transaction-type");
 const transactionCategory = document.querySelector("#transaction-category");
 const overdueSection = document.querySelector("#overdue-section");
 const overdueList = document.querySelector("#overdue-list");
+const savingsStatus = document.querySelector("#savings-status");
+const savingsForm = document.querySelector("#savings-form");
+const savingsId = document.querySelector("#savings-id");
+const savingsMessage = document.querySelector("#savings-message");
+const savingsList = document.querySelector("#savings-list");
+const savingsSubmit = document.querySelector("#savings-submit");
+const savingsCancel = document.querySelector("#savings-cancel");
 let categories = { expense: [], income: [] };
 
 const today = new Date();
@@ -186,6 +193,19 @@ async function loadOverview() {
                 ? ""
                 : "Für diesen Monat gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten."
         );
+        if (overview.savingsMonthlyNeeded !== null) {
+            addSummaryValue("Sparrate für deine Ziele", currency.format(overview.savingsMonthlyNeeded));
+            showMessage(
+                savingsStatus,
+                overview.savingsCovered
+                    ? "Das geplant Verbleibende deckt die Sparrate für deine Ziele."
+                    : "Das geplant Verbleibende reicht nicht für die Sparrate deiner Ziele.",
+                !overview.savingsCovered
+            );
+            savingsStatus.hidden = false;
+        } else {
+            savingsStatus.hidden = true;
+        }
         renderOccurrences(
             plannedList,
             overview.plannedOccurrences,
@@ -428,6 +448,122 @@ recurringForm.addEventListener("submit", async (event) => {
 });
 
 recurringCancel.addEventListener("click", resetRecurringForm);
+
+function editSavingsGoal(goal) {
+    clearFieldErrors(savingsForm);
+    savingsId.value = goal.id;
+    document.querySelector("#savings-name").value = goal.name;
+    document.querySelector("#savings-amount").value = goal.targetAmount;
+    document.querySelector("#savings-date").value = goal.targetDate;
+    savingsSubmit.textContent = "Änderungen speichern";
+    savingsCancel.hidden = false;
+    savingsForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function resetSavingsForm() {
+    savingsForm.reset();
+    clearFieldErrors(savingsForm);
+    savingsId.value = "";
+    savingsSubmit.textContent = "Sparziel anlegen";
+    savingsCancel.hidden = true;
+}
+
+function renderSavingsGoal(goal) {
+    const row = document.createElement("li");
+    const label = document.createElement("span");
+    const progress = document.createElement("progress");
+    label.textContent = `${goal.name}: ${currency.format(goal.savedAmount)} von ${currency.format(goal.targetAmount)} gespart (${goal.progressPercent} %) · Ziel bis ${goal.targetDate} · `
+        + (goal.reached ? "Ziel erreicht!" : `nötig pro Monat: ${currency.format(goal.monthlyAmountNeeded)}`);
+    progress.className = "goal-progress";
+    progress.max = 100;
+    progress.value = goal.progressPercent;
+    progress.setAttribute("aria-label", `Fortschritt ${goal.name}`);
+
+    const contribution = document.createElement("input");
+    contribution.type = "number";
+    contribution.min = "0.01";
+    contribution.step = "0.01";
+    contribution.className = "contribution-input";
+    contribution.placeholder = "Betrag";
+    contribution.setAttribute("aria-label", `Einzahlung für ${goal.name} in Euro`);
+
+    row.append(label, progress, contribution);
+    row.append(makeButton("Einzahlung erfassen", async () => {
+        if (!contribution.reportValidity() || !contribution.value) {
+            showMessage(savingsMessage, "Bitte gib einen Betrag für die Einzahlung ein.", true);
+            return;
+        }
+        try {
+            await request(`/api/savings-goals/${goal.id}/contributions`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ amount: contribution.value })
+            });
+            showMessage(savingsMessage, "Einzahlung erfasst.");
+            await Promise.all([loadSavingsGoals(), loadOverview()]);
+        } catch (error) {
+            showMessage(savingsMessage, Object.values(error.fieldErrors)[0] ?? error.message, true);
+        }
+    }));
+    row.append(makeButton("Bearbeiten", () => editSavingsGoal(goal)));
+    row.append(makeButton("Löschen", async () => {
+        if (!window.confirm(`Möchtest du das Sparziel „${goal.name}“ wirklich löschen?`)) return;
+        try {
+            await request(`/api/savings-goals/${goal.id}`, { method: "DELETE" });
+            showMessage(savingsMessage, "Sparziel gelöscht.");
+            await Promise.all([loadSavingsGoals(), loadOverview()]);
+        } catch (error) {
+            showMessage(savingsMessage, error.message, true);
+        }
+    }));
+    return row;
+}
+
+async function loadSavingsGoals() {
+    try {
+        const goals = await request("/api/savings-goals");
+        savingsList.replaceChildren();
+        if (goals.length === 0) {
+            const empty = document.createElement("li");
+            empty.textContent = "Noch kein Sparziel angelegt.";
+            savingsList.append(empty);
+            return;
+        }
+        goals.forEach((goal) => savingsList.append(renderSavingsGoal(goal)));
+    } catch (error) {
+        showMessage(savingsMessage, error.message, true);
+    }
+}
+
+savingsForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!savingsForm.reportValidity()) return;
+    savingsSubmit.disabled = true;
+    const id = savingsId.value;
+    const payload = {
+        name: document.querySelector("#savings-name").value,
+        targetAmount: document.querySelector("#savings-amount").value,
+        targetDate: document.querySelector("#savings-date").value
+    };
+
+    try {
+        await request(id ? `/api/savings-goals/${id}` : "/api/savings-goals", {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        showMessage(savingsMessage, id ? "Sparziel aktualisiert." : "Sparziel angelegt.");
+        resetSavingsForm();
+        await Promise.all([loadSavingsGoals(), loadOverview()]);
+    } catch (error) {
+        showFieldErrors(savingsForm, "savings", error.fieldErrors);
+        showMessage(savingsMessage, error.message, true);
+    } finally {
+        savingsSubmit.disabled = false;
+    }
+});
+
+savingsCancel.addEventListener("click", resetSavingsForm);
 overviewMonth.addEventListener("change", () => {
     loadOverview();
     loadTransactions();
@@ -436,5 +572,6 @@ overviewMonth.addEventListener("change", () => {
 loadOpeningBalance();
 loadCategories();
 loadRecurringItems();
+loadSavingsGoals();
 loadOverview();
 loadTransactions();

@@ -4,6 +4,7 @@ import com.budgetbuddy.BudgetBuddyApplication;
 import com.budgetbuddy.openingbalance.OpeningBalanceRepository;
 import com.budgetbuddy.recurring.CompletedTransactionRepository;
 import com.budgetbuddy.recurring.RecurringItemRepository;
+import com.budgetbuddy.savingsgoal.SavingsGoalRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,11 +52,15 @@ class MonthlyOverviewIntegrationTest {
     @Autowired
     private OpeningBalanceRepository openingBalances;
 
+    @Autowired
+    private SavingsGoalRepository savingsGoals;
+
     @BeforeEach
     void clearData() {
         transactions.deleteAll();
         recurringItems.deleteAll();
         openingBalances.deleteAll();
+        savingsGoals.deleteAll();
     }
 
     private void createRecurring(String json) throws Exception {
@@ -160,6 +165,8 @@ class MonthlyOverviewIntegrationTest {
         mockMvc.perform(get("/api/overview").param("month", "2026-02"))
                 .andExpect(jsonPath("$.hasOpeningBalance", is(false)))
                 .andExpect(jsonPath("$.hasMonthlyData", is(false)))
-                .andExpect(jsonPath("$.estimatedBalance", nullValue()));
+                .andExpect(jsonPath("$.estimatedBalance", nullValue()))
+                .andExpect(jsonPath("$.savingsMonthlyNeeded", nullValue()))
+                .andExpect(jsonPath("$.savingsCovered", nullValue()));
     }
 }

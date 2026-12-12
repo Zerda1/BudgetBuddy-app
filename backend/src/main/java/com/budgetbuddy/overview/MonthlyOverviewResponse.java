@@ -14,6 +14,8 @@ import java.util.List;
  * @param openingDate          date the opening balance applies from, or null
  * @param plannedOccurrences   open recurring occurrences dated in the selected month
  * @param overdueOccurrences   open recurring occurrences dated before the selected month and before today
+ * @param savingsMonthlyNeeded monthly amount needed for open savings goals, or null without goals
+ * @param savingsCovered       whether the planned remaining amount covers that amount, or null without goals
  */
 public record MonthlyOverviewResponse(
         YearMonth month,
@@ -28,6 +30,8 @@ public record MonthlyOverviewResponse(
         boolean hasOpeningBalance,
         boolean hasMonthlyData,
         List<PlannedOccurrenceResponse> plannedOccurrences,
-        List<PlannedOccurrenceResponse> overdueOccurrences
+        List<PlannedOccurrenceResponse> overdueOccurrences,
+        BigDecimal savingsMonthlyNeeded,
+        Boolean savingsCovered
 ) {
 }

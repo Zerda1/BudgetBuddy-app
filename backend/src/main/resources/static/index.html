@@ -13,7 +13,7 @@
     <header class="page-header">
         <p class="eyebrow">BudgetBuddy · Dein Finanzüberblick</p>
         <h1>Dein Budget auf einen Blick</h1>
-        <p class="intro">Verwalte deinen Startsaldo und plane regelmäßige Einnahmen und Ausgaben.</p>
+        <p class="intro">Verwalte deinen Startsaldo, plane regelmäßige Einnahmen und Ausgaben und behalte deine Sparziele im Blick.</p>
     </header>
 
     <section class="card" aria-labelledby="balance-heading">
@@ -39,6 +39,7 @@
         <p id="overview-message" class="message" role="status" aria-live="polite"></p>
         <dl id="overview-values" class="summary-grid" aria-live="polite"></dl>
         <p class="disclaimer">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats. Der geschätzte Kontostand gilt für das Ende des ausgewählten Monats.</p>
+        <p id="savings-status" class="message" role="status" aria-live="polite" hidden></p>
         <h3>Geplante Fälligkeiten</h3>
         <ul id="planned-list" class="item-list"></ul>
         <div id="overdue-section" hidden>
@@ -105,6 +106,29 @@
         </form>
         <p id="recurring-message" class="message" role="status" aria-live="polite"></p>
         <ul id="recurring-list" class="item-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="savings-heading">
+        <h2 id="savings-heading">Sparziele</h2>
+        <form id="savings-form" class="form-grid">
+            <input id="savings-id" type="hidden">
+            <label for="savings-name">Name</label>
+            <input id="savings-name" name="name" maxlength="80" required aria-describedby="savings-name-error">
+            <p id="savings-name-error" class="field-error" hidden></p>
+            <label for="savings-amount">Zielbetrag in Euro</label>
+            <input id="savings-amount" name="targetAmount" type="number" min="0.01" step="0.01" required aria-describedby="savings-targetAmount-error">
+            <p id="savings-targetAmount-error" class="field-error" hidden></p>
+            <label for="savings-date">Zieldatum</label>
+            <input id="savings-date" name="targetDate" type="date" required aria-describedby="savings-targetDate-error">
+            <p id="savings-targetDate-error" class="field-error" hidden></p>
+            <div class="button-row">
+                <button id="savings-submit" type="submit">Sparziel anlegen</button>
+                <button id="savings-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
+            </div>
+        </form>
+        <p id="savings-message" class="message" role="status" aria-live="polite"></p>
+        <p class="disclaimer">Die monatliche Sparrate verteilt den noch fehlenden Betrag auf die Monate bis zum Zielmonat.</p>
+        <ul id="savings-list" class="item-list"></ul>
     </section>
 </main>
 </body>
