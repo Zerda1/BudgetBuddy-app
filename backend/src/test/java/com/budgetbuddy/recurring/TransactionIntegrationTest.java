@@ -10,12 +10,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
+
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -160,4 +165,71 @@ class TransactionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.completedExpenses", is(30.00)));
     }
+
+    @Test
+    void acceptsSeventeenIntegerAndTwoFractionDigitsExactly() throws Exception {
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":"12345678901234567.89","category":"Wohnen","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("12345678901234567.89")));
+
+        assertEquals(new BigDecimal("12345678901234567.89"), transactions.findAll().get(0).getAmount());
+    }
+
+    @Test
+    void rejectsInvalidAmountsWithFieldErrorAndSavesNothing() throws Exception {
+        for (String amount : new String[] {"null", "-5", "\"123456789012345678\"", "\"1.999\""}) {
+            mockMvc.perform(post("/api/transactions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"amount":%s,"category":"Wohnen","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                    """.formatted(amount)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.amount").isString());
+        }
+
+        assertTrue(transactions.findAll().isEmpty());
+    }
+
+    @Test
+    void expenseNeedsCategoryFromFixedList() throws Exception {
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":10,"type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.category", is("Bitte wähle eine Kategorie.")));
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":10,"category":"Urlaub","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.category").isString());
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":10,"category":"Gehalt","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(transactions.findAll().isEmpty());
+    }
+
+
+    @Test
+    void listsFixedCategories() throws Exception {
+        mockMvc.perform(get("/api/transactions/categories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expense[0]", is("Wohnen")));
+    }
+
+
+
+
+
 }
