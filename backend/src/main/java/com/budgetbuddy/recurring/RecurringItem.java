@@ -12,6 +12,8 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "recurring_item")
@@ -75,6 +77,23 @@ public class RecurringItem {
     public void completeNextOccurrence() {
         YearMonth nextMonth = YearMonth.from(nextOccurrenceDate).plusMonths(1);
         this.nextOccurrenceDate = nextMonth.atDay(Math.min(intendedDay, nextMonth.lengthOfMonth()));
+    }
+
+    /**
+     * Lists the monthly occurrences from the next occurrence date up to, but
+     * excluding, {@code toExclusive}. Each occurrence keeps the intended day of
+     * the month; in shorter months it falls on the last day instead.
+     */
+    public List<LocalDate> occurrencesBefore(LocalDate toExclusive) {
+        List<LocalDate> dates = new ArrayList<>();
+        YearMonth month = YearMonth.from(nextOccurrenceDate);
+        LocalDate date = nextOccurrenceDate;
+        while (date.isBefore(toExclusive)) {
+            dates.add(date);
+            month = month.plusMonths(1);
+            date = month.atDay(Math.min(intendedDay, month.lengthOfMonth()));
+        }
+        return dates;
     }
 
     public void setActive(boolean active) {

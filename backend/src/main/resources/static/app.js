@@ -20,6 +20,8 @@ const transactionSubmit = document.querySelector("#transaction-submit");
 const transactionCancel = document.querySelector("#transaction-cancel");
 const transactionType = document.querySelector("#transaction-type");
 const transactionCategory = document.querySelector("#transaction-category");
+const overdueSection = document.querySelector("#overdue-section");
+const overdueList = document.querySelector("#overdue-list");
 let categories = { expense: [], income: [] };
 
 const today = new Date();
@@ -118,20 +120,28 @@ function addSummaryValue(label, value) {
     overviewValues.append(term, detail);
 }
 
-function renderPlanned(occurrences) {
-    plannedList.replaceChildren();
+function renderOccurrences(list, occurrences, emptyText) {
+    list.replaceChildren();
     if (occurrences.length === 0) {
         const empty = document.createElement("li");
-        empty.textContent = "Für diesen Monat sind keine wiederkehrenden Fälligkeiten geplant.";
-        plannedList.append(empty);
+        empty.textContent = emptyText;
+        list.append(empty);
         return;
     }
 
     occurrences.forEach((occurrence) => {
         const row = document.createElement("li");
         const label = document.createElement("span");
+        label.textContent = `${occurrence.date}: ${occurrence.description} · ${occurrence.category} · ${currency.format(occurrence.amount)} · ${typeLabel(occurrence.type)}`;
+        row.append(label);
+        if (!occurrence.completable) {
+            const hint = document.createElement("small");
+            hint.textContent = "Erst die frühere Fälligkeit abschließen";
+            row.append(hint);
+            list.append(row);
+            return;
+        }
         const button = document.createElement("button");
-        label.textContent = `${occurrence.date}: ${occurrence.description} · ${occurrence.category} · ${currency.format(occurrence.amount)} · ${occurrence.type === "INCOME" ? "Einnahme" : "Ausgabe"}`;
         button.textContent = occurrence.type === "INCOME" ? "Als erhalten markieren" : "Als bezahlt markieren";
         button.className = "secondary";
         button.addEventListener("click", async () => {
@@ -147,8 +157,8 @@ function renderPlanned(occurrences) {
                 button.disabled = false;
             }
         });
-        row.append(label, button);
-        plannedList.append(row);
+        row.append(button);
+        list.append(row);
     });
 }
 
@@ -160,10 +170,13 @@ async function loadOverview() {
         addSummaryValue("Einnahmen abgeschlossen", currency.format(overview.completedIncome));
         addSummaryValue("Ausgaben abgeschlossen", currency.format(overview.completedExpenses));
         addSummaryValue("Saldo im Monat", currency.format(overview.completedNet));
-        addSummaryValue(
-            "Geschätzter Kontostand",
-            overview.hasOpeningBalance ? currency.format(overview.estimatedBalance) : "Noch kein Startsaldo festgelegt"
-        );
+        let balanceText = "Noch kein Startsaldo festgelegt";
+        if (overview.hasOpeningBalance) {
+            balanceText = overview.estimatedBalance === null
+                ? `Startsaldo gilt erst ab ${overview.openingDate}`
+                : currency.format(overview.estimatedBalance);
+        }
+        addSummaryValue("Geschätzter Kontostand am Monatsende", balanceText);
         addSummaryValue("Geplante Einnahmen", currency.format(overview.plannedIncome));
         addSummaryValue("Geplante Ausgaben", currency.format(overview.plannedExpenses));
         addSummaryValue("Geplant verbleibend", currency.format(overview.plannedRemaining));
@@ -173,7 +186,13 @@ async function loadOverview() {
                 ? ""
                 : "Für diesen Monat gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten."
         );
-        renderPlanned(overview.plannedOccurrences);
+        renderOccurrences(
+            plannedList,
+            overview.plannedOccurrences,
+            "Für diesen Monat sind keine wiederkehrenden Fälligkeiten geplant."
+        );
+        overdueSection.hidden = overview.overdueOccurrences.length === 0;
+        renderOccurrences(overdueList, overview.overdueOccurrences, "");
     } catch (error) {
         showMessage(overviewMessage, error.message, true);
     }
