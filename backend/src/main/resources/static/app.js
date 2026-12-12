@@ -83,6 +83,30 @@ function clearFieldErrors(form) {
     form.querySelectorAll("[aria-invalid]").forEach((input) => input.removeAttribute("aria-invalid"));
 }
 
+// Checks the browser rules (required, min, step) before sending and shows each
+// problem next to its field, like the messages that come from the server.
+function checkForm(form, prefix, messageElement) {
+    const errors = {};
+    form.querySelectorAll("input[name], select[name]").forEach((input) => {
+        if (!input.checkValidity()) errors[input.name] = validationText(input);
+    });
+    showFieldErrors(form, prefix, errors);
+    const valid = Object.keys(errors).length === 0;
+    if (!valid) showMessage(messageElement, "Bitte prüfe die markierten Eingaben.", true);
+    return valid;
+}
+
+function validationText(input) {
+    const validity = input.validity;
+    if (validity.valueMissing) {
+        return input.tagName === "SELECT" ? "Bitte wähle eine Option." : "Bitte fülle dieses Feld aus.";
+    }
+    if (validity.badInput) return "Bitte gib eine gültige Zahl ein.";
+    if (validity.rangeUnderflow) return "Der Betrag muss größer als 0 sein.";
+    if (validity.stepMismatch) return "Höchstens 2 Stellen nach dem Komma.";
+    return input.validationMessage;
+}
+
 function typeLabel(type) {
     return type === "INCOME" ? "Einnahme" : "Ausgabe";
 }
@@ -313,7 +337,7 @@ async function loadTransactions() {
 
 transactionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!transactionForm.reportValidity()) return;
+    if (!checkForm(transactionForm, "transaction", transactionMessage)) return;
     transactionSubmit.disabled = true;
     const id = transactionId.value;
     const payload = {
@@ -419,7 +443,7 @@ async function loadRecurringItems() {
 
 recurringForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!recurringForm.reportValidity()) return;
+    if (!checkForm(recurringForm, "recurring", recurringMessage)) return;
     recurringSubmit.disabled = true;
     const id = recurringId.value;
     const payload = {
@@ -537,7 +561,7 @@ async function loadSavingsGoals() {
 
 savingsForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!savingsForm.reportValidity()) return;
+    if (!checkForm(savingsForm, "savings", savingsMessage)) return;
     savingsSubmit.disabled = true;
     const id = savingsId.value;
     const payload = {
