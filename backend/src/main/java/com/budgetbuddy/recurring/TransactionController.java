@@ -33,6 +33,11 @@ public class TransactionController {
         return service.list(month);
     }
 
+    @GetMapping("/categories")
+    public TransactionCategoriesResponse categories() {
+        return service.categories();
+    }
+
     @PostMapping
     public CompletedTransactionResponse create(@Valid @RequestBody TransactionRequest request) {
         return service.create(request);

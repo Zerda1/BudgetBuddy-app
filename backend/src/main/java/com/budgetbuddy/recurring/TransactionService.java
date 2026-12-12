@@ -32,9 +32,9 @@ public class TransactionService {
     @Transactional
     public CompletedTransactionResponse create(TransactionRequest request) {
         CompletedTransaction transaction = new CompletedTransaction(
-                request.description().trim(),
+                description(request),
                 request.amount(),
-                request.category().trim(),
+                TransactionCategories.validate(request.type(), request.category()),
                 request.type(),
                 request.transactionDate()
         );
@@ -44,10 +44,11 @@ public class TransactionService {
     @Transactional
     public CompletedTransactionResponse update(Long id, TransactionRequest request) {
         CompletedTransaction transaction = getStandaloneTransaction(id);
+        String category = TransactionCategories.validate(request.type(), request.category());
         transaction.update(
-                request.description().trim(),
+                description(request),
                 request.amount(),
-                request.category().trim(),
+                category,
                 request.type(),
                 request.transactionDate()
         );
@@ -59,13 +60,21 @@ public class TransactionService {
         transactions.delete(getStandaloneTransaction(id));
     }
 
+    public TransactionCategoriesResponse categories() {
+        return new TransactionCategoriesResponse(TransactionCategories.EXPENSE, TransactionCategories.INCOME);
+    }
+
+    private String description(TransactionRequest request) {
+        return request.description() == null ? "" : request.description().trim();
+    }
+
     private CompletedTransaction getStandaloneTransaction(Long id) {
         CompletedTransaction transaction = transactions.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Buchung nicht gefunden."));
         if (transaction.getRecurringItemId() != null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Recurring transactions must be changed through their recurring item"
+                    "Abgeschlossene Fälligkeiten werden über ihre wiederkehrende Position verwaltet."
             );
         }
         return transaction;

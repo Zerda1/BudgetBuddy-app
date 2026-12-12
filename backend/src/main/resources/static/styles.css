@@ -157,6 +157,18 @@ button:disabled {
     color: #a12c2c;
 }
 
+.field-error {
+    grid-column: 2;
+    margin: -0.4rem 0 0;
+    color: #a12c2c;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+[aria-invalid="true"] {
+    border-color: #a12c2c;
+}
+
 .disclaimer {
     margin-bottom: 0;
     font-size: 0.85rem;
@@ -179,6 +191,11 @@ button:disabled {
     .form-grid input,
     .form-grid select {
         margin-bottom: 0.5rem;
+    }
+
+    .field-error {
+        grid-column: 1;
+        margin-top: -0.6rem;
     }
 
     .section-heading {

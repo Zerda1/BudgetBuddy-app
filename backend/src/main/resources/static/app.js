@@ -18,6 +18,9 @@ const transactionMessage = document.querySelector("#transaction-message");
 const transactionList = document.querySelector("#transaction-list");
 const transactionSubmit = document.querySelector("#transaction-submit");
 const transactionCancel = document.querySelector("#transaction-cancel");
+const transactionType = document.querySelector("#transaction-type");
+const transactionCategory = document.querySelector("#transaction-category");
+let categories = { expense: [], income: [] };
 
 const today = new Date();
 const localDate = [
@@ -42,10 +45,37 @@ async function request(url, options) {
     const bodyText = await response.text();
     const body = bodyText ? JSON.parse(bodyText) : null;
     if (!response.ok) {
-        const detail = body?.detail ?? "Die Anfrage ist fehlgeschlagen.";
-        throw new Error(detail);
+        const error = new Error(body?.detail ?? "Die Anfrage ist fehlgeschlagen.");
+        error.fieldErrors = body?.errors ?? {};
+        throw error;
     }
     return body;
+}
+
+// Shows each server validation message next to its field. Error elements
+// follow the id pattern "<prefix>-<field>-error", e.g. "transaction-amount-error".
+function showFieldErrors(form, prefix, fieldErrors) {
+    clearFieldErrors(form);
+    Object.entries(fieldErrors ?? {}).forEach(([field, text]) => {
+        const element = document.querySelector(`#${prefix}-${field}-error`);
+        if (!element) return;
+        element.textContent = text;
+        element.hidden = false;
+        const input = document.querySelector(`[aria-describedby~="${element.id}"]`);
+        input?.setAttribute("aria-invalid", "true");
+    });
+}
+
+function clearFieldErrors(form) {
+    form.querySelectorAll(".field-error").forEach((element) => {
+        element.textContent = "";
+        element.hidden = true;
+    });
+    form.querySelectorAll("[aria-invalid]").forEach((input) => input.removeAttribute("aria-invalid"));
+}
+
+function typeLabel(type) {
+    return type === "INCOME" ? "Einnahme" : "Ausgabe";
 }
 
 async function loadOpeningBalance() {
@@ -149,6 +179,35 @@ async function loadOverview() {
     }
 }
 
+// Expenses need a category from the fixed list; income may have none.
+function fillCategoryOptions() {
+    const isIncome = transactionType.value === "INCOME";
+    const options = isIncome ? categories.income : categories.expense;
+    transactionCategory.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = isIncome ? "Keine Kategorie" : "Bitte wählen";
+    transactionCategory.append(placeholder);
+    options.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        transactionCategory.append(option);
+    });
+    transactionCategory.required = !isIncome;
+}
+
+async function loadCategories() {
+    try {
+        categories = await request("/api/transactions/categories");
+        fillCategoryOptions();
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    }
+}
+
+transactionType.addEventListener("change", fillCategoryOptions);
+
 function editTransaction(transaction) {
     transactionId.value = transaction.id;
     document.querySelector("#transaction-description").value = transaction.description;
@@ -163,6 +222,8 @@ function editTransaction(transaction) {
 
 function resetTransactionForm() {
     transactionForm.reset();
+    clearFieldErrors(transactionForm);
+    fillCategoryOptions();
     transactionId.value = "";
     document.querySelector("#transaction-date").value = localDate;
     transactionSubmit.textContent = "Buchung speichern";
@@ -186,7 +247,8 @@ async function loadTransactions() {
         transactions.forEach((transaction) => {
             const row = document.createElement("li");
             const label = document.createElement("span");
-            label.textContent = `${transaction.transactionDate}: ${transaction.description} · ${transaction.category} · ${currency.format(transaction.amount)} · ${transaction.type === "INCOME" ? "Einnahme" : "Ausgabe"}`;
+            const parts = [transaction.description, transaction.category].filter((part) => part);
+            label.textContent = `${transaction.transactionDate}: ${parts.join(" · ") || "ohne Beschreibung"} · ${currency.format(transaction.amount)} · ${typeLabel(transaction.type)}`;
             row.append(label);
             row.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
             row.append(makeButton("Löschen", async () => {
@@ -213,9 +275,10 @@ transactionForm.addEventListener("submit", async (event) => {
     const id = transactionId.value;
     const payload = {
         description: document.querySelector("#transaction-description").value,
-        amount: Number(document.querySelector("#transaction-amount").value),
-        category: document.querySelector("#transaction-category").value,
-        type: document.querySelector("#transaction-type").value,
+        // Sent as text so that large amounts keep every digit.
+        amount: document.querySelector("#transaction-amount").value,
+        category: transactionCategory.value,
+        type: transactionType.value,
         transactionDate: document.querySelector("#transaction-date").value
     };
 
@@ -229,6 +292,7 @@ transactionForm.addEventListener("submit", async (event) => {
         resetTransactionForm();
         await Promise.all([loadTransactions(), loadOverview()]);
     } catch (error) {
+        showFieldErrors(transactionForm, "transaction", error.fieldErrors);
         showMessage(transactionMessage, error.message, true);
     } finally {
         transactionSubmit.disabled = false;
@@ -343,6 +407,7 @@ overviewMonth.addEventListener("change", () => {
 });
 
 loadOpeningBalance();
+loadCategories();
 loadRecurringItems();
 loadOverview();
 loadTransactions();
