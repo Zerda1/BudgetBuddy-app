@@ -3,6 +3,9 @@
 ## Project Description
 A web application that helps users manage their finances, track expenses and plan their budget efficiently.
 
+- Repository: <https://github.com/Zerda1/BudgetBuddy-app>
+- Project board: <https://github.com/users/Zerda1/projects/1/views/1>
+
 ## Product scope
 
 BudgetBuddy is a personal monthly-budget app for young adults. Users enter
