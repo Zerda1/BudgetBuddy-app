@@ -6,21 +6,22 @@ import java.util.List;
 
 /**
  * Fixed category lists for one-time entries. Expenses need a category from
- * {@link #EXPENSE}. The income list follows with story #5.
+ * {@link #EXPENSE}; income may have no category or one from {@link #INCOME}.
  */
 public final class TransactionCategories {
 
     public static final List<String> EXPENSE =
             List.of("Wohnen", "Lebensmittel", "Freizeit", "Mobilität", "Abos", "Sonstiges");
-    public static final List<String> INCOME = List.of();
+    public static final List<String> INCOME =
+            List.of("Gehalt", "Nebenjob", "Stipendium", "Geschenk", "Sonstiges");
 
     private TransactionCategories() {
     }
 
     /**
      * Returns the trimmed category, or an empty string for income without a
-     * category. Throws {@link FieldValidationException} when the category of
-     * an expense is missing or not part of the list.
+     * category. Throws {@link FieldValidationException} when the category is
+     * missing for an expense or not part of the list for the type.
      */
     static String validate(TransactionType type, String category) {
         String value = category == null ? "" : category.trim();
@@ -30,7 +31,8 @@ public final class TransactionCategories {
             }
             return value;
         }
-        if (type == TransactionType.EXPENSE && !EXPENSE.contains(value)) {
+        List<String> allowed = type == TransactionType.EXPENSE ? EXPENSE : INCOME;
+        if (!allowed.contains(value)) {
             throw new FieldValidationException("category", "Bitte wähle eine Kategorie aus der Liste.");
         }
         return value;

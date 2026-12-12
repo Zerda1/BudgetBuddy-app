@@ -105,7 +105,7 @@ class TransactionIntegrationTest {
         mockMvc.perform(post("/api/transactions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"description":"Gehalt","amount":500.00,"category":"Einkommen","type":"INCOME","transactionDate":"2026-11-05"}
+                                {"description":"Gehalt","amount":500.00,"category":"Gehalt","type":"INCOME","transactionDate":"2026-11-05"}
                                 """))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/transactions")
@@ -220,12 +220,41 @@ class TransactionIntegrationTest {
         assertTrue(transactions.findAll().isEmpty());
     }
 
+    @Test
+    void incomeCategoryAndDescriptionAreOptional() throws Exception {
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":250,"type":"INCOME","transactionDate":"2026-11-03"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category", is("")))
+                .andExpect(jsonPath("$.description", is("")));
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":50,"category":"Geschenk","type":"INCOME","transactionDate":"2026-11-04"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category", is("Geschenk")));
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":50,"category":"Wohnen","type":"INCOME","transactionDate":"2026-11-04"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.category").isString());
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(jsonPath("$.completedIncome", is(300.00)));
+    }
 
     @Test
     void listsFixedCategories() throws Exception {
         mockMvc.perform(get("/api/transactions/categories"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.expense[0]", is("Wohnen")));
+                .andExpect(jsonPath("$.expense[0]", is("Wohnen")))
+                .andExpect(jsonPath("$.income[0]", is("Gehalt")));
     }
 
 
