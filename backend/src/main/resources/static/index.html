@@ -27,6 +27,8 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>Wiederkehrend</a></li>
                 <li><a class="nav-link" href="#sparziele" data-view="sparziele">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Sparziele</a></li>
+                <li><a class="nav-link" href="#import" data-view="import">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV-Import</a></li>
             </ul>
         </nav>
         <p class="sidebar-note">Alle Werte sind Schätzungen auf Basis deiner Angaben – kein Live-Kontostand deiner Bank.</p>
@@ -239,6 +241,58 @@
                 </article>
                 <ul id="savings-list" class="goal-grid"></ul>
             </div>
+        </section>
+
+        <!-- CSV-Import -->
+        <section id="view-import" class="view" data-title="CSV-Import" data-eyebrow="Mehrere Buchungen auf einmal" aria-labelledby="import-heading" hidden>
+            <article class="card">
+                <h2 id="import-heading" class="card-title">1. Datei auswählen</h2>
+                <form id="import-file-form" class="form" novalidate>
+                    <div class="field">
+                        <label for="import-file">CSV-Datei</label>
+                        <input id="import-file" name="file" type="file" accept=".csv,.txt,text/csv" required aria-describedby="import-file-error">
+                        <p id="import-file-error" class="field-error" hidden></p>
+                    </div>
+                    <div class="button-row">
+                        <button class="btn btn-primary" type="submit">Datei lesen</button>
+                    </div>
+                </form>
+                <p id="import-message" class="message" role="status" aria-live="polite"></p>
+                <p class="hint">Die erste Zeile muss die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
+            </article>
+
+            <article id="import-mapping-card" class="card" aria-labelledby="import-mapping-heading" hidden>
+                <h3 id="import-mapping-heading">2. Spalten zuordnen</h3>
+                <p id="import-file-info" class="card-meta"></p>
+                <div id="import-mapping" class="mapping-grid"></div>
+                <p class="hint">Ohne Spalte „Art“ gilt: negative Beträge sind Ausgaben, positive Beträge Einnahmen.</p>
+            </article>
+
+            <article id="import-preview-card" class="card" aria-labelledby="import-preview-heading" hidden>
+                <h3 id="import-preview-heading">3. Vorschau prüfen</h3>
+                <p id="import-summary" class="card-meta" aria-live="polite"></p>
+                <div class="table-scroll">
+                    <table class="preview-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Übernehmen</th>
+                            <th scope="col">Zeile</th>
+                            <th scope="col">Datum</th>
+                            <th scope="col">Beschreibung</th>
+                            <th scope="col" class="numeric">Betrag</th>
+                            <th scope="col">Art</th>
+                            <th scope="col">Kategorie</th>
+                            <th scope="col">Hinweis</th>
+                        </tr>
+                        </thead>
+                        <tbody id="import-preview"></tbody>
+                    </table>
+                </div>
+                <div class="button-row">
+                    <button id="import-confirm" class="btn btn-accent" type="button">Ausgewählte importieren</button>
+                    <button id="import-cancel" class="btn btn-outline" type="button">Abbrechen</button>
+                </div>
+            </article>
         </section>
     </main>
 </div>

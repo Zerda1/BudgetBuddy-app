@@ -75,9 +75,9 @@ function emptyItem(text) {
     return el("li", "empty", text);
 }
 
-// ---------- Navigation between the four sections ----------
+// ---------- Navigation between the sections ----------
 
-const views = ["uebersicht", "buchungen", "wiederkehrend", "sparziele"];
+const views = ["uebersicht", "buchungen", "wiederkehrend", "sparziele", "import"];
 
 function showView() {
     const name = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
@@ -802,6 +802,268 @@ savingsCancel.addEventListener("click", resetSavingsForm);
 overviewMonth.addEventListener("change", () => {
     loadOverview();
     loadTransactions();
+});
+
+// ---------- CSV import (#14) ----------
+// Step 1 reads the file on the server, step 2 maps columns and asks the server
+// to check every row, step 3 shows the preview; only confirmed rows are saved.
+
+const importFileForm = document.querySelector("#import-file-form");
+const importFile = document.querySelector("#import-file");
+const importMessage = document.querySelector("#import-message");
+const importMappingCard = document.querySelector("#import-mapping-card");
+const importFileInfo = document.querySelector("#import-file-info");
+const importMapping = document.querySelector("#import-mapping");
+const importPreviewCard = document.querySelector("#import-preview-card");
+const importSummary = document.querySelector("#import-summary");
+const importPreview = document.querySelector("#import-preview");
+const importConfirm = document.querySelector("#import-confirm");
+const importCancel = document.querySelector("#import-cancel");
+const MAX_IMPORT_BYTES = 1024 * 1024;
+
+// Field, label, required, and header words used to preselect a column.
+const importFields = [
+    { key: "date", label: "Datum", required: true, guess: /datum|date|buchungstag|valuta/i },
+    { key: "description", label: "Beschreibung", required: true,
+        guess: /beschreibung|verwendungszweck|description|zweck|text|empfänger|auftraggeber|name/i },
+    { key: "amount", label: "Betrag", required: true, guess: /betrag|amount|summe|umsatz/i },
+    { key: "category", label: "Kategorie (optional)", required: false, guess: /kategorie|category/i },
+    { key: "type", label: "Art (optional)", required: false, guess: /^art$|^typ|type|soll.?haben/i }
+];
+
+let importData = null;
+let previewRows = [];
+
+function resetImport() {
+    importData = null;
+    previewRows = [];
+    importFileForm.reset();
+    clearFieldErrors(importFileForm);
+    importMapping.replaceChildren();
+    importPreview.replaceChildren();
+    importMappingCard.hidden = true;
+    importPreviewCard.hidden = true;
+}
+
+importFileForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const file = importFile.files[0];
+    if (!file) {
+        showFieldErrors(importFileForm, "import", { file: "Bitte wähle eine CSV-Datei aus." });
+        return;
+    }
+    if (file.size > MAX_IMPORT_BYTES) {
+        showFieldErrors(importFileForm, "import", { file: "Die Datei ist zu groß. Erlaubt ist höchstens 1 MB." });
+        return;
+    }
+    clearFieldErrors(importFileForm);
+    showMessage(importMessage, "");
+    importPreviewCard.hidden = true;
+
+    const body = new FormData();
+    body.append("file", file);
+    try {
+        importData = await request("/api/imports/csv", { method: "POST", body });
+        renderMapping();
+        await checkImport();
+    } catch (error) {
+        importMappingCard.hidden = true;
+        showFieldErrors(importFileForm, "import", { file: error.message });
+    }
+});
+
+function renderMapping() {
+    importMapping.replaceChildren();
+    importFileInfo.textContent = `${importData.fileName}: ${importData.rows.length} Zeilen, ${importData.columns.length} Spalten`;
+    const used = new Set();
+    importFields.forEach((field) => {
+        const wrapper = el("div", "field");
+        const label = el("label", null, field.label);
+        const select = document.createElement("select");
+        select.id = `import-map-${field.key}`;
+        select.dataset.field = field.key;
+        label.htmlFor = select.id;
+        select.append(new Option("– keine Spalte –", ""));
+        importData.columns.forEach((column, index) => select.append(new Option(column, String(index))));
+        const guess = importData.columns.findIndex((column, index) => !used.has(index) && field.guess.test(column));
+        if (guess >= 0) {
+            select.value = String(guess);
+            used.add(guess);
+        }
+        select.addEventListener("change", checkImport);
+        wrapper.append(label, select);
+        importMapping.append(wrapper);
+    });
+    importMappingCard.hidden = false;
+}
+
+function currentMapping() {
+    const mapping = {};
+    importMapping.querySelectorAll("select").forEach((select) => {
+        mapping[select.dataset.field] = select.value === "" ? null : Number(select.value);
+    });
+    return mapping;
+}
+
+async function checkImport() {
+    const mapping = currentMapping();
+    const missing = importFields.filter((field) => field.required && mapping[field.key] === null);
+    if (missing.length > 0) {
+        importPreviewCard.hidden = true;
+        showMessage(importMessage, `Bitte ordne noch zu: ${missing.map((field) => field.label).join(", ")}.`, true);
+        return;
+    }
+    showMessage(importMessage, "");
+    try {
+        const rows = await request("/api/imports/csv/check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rows: importData.rows, mapping })
+        });
+        renderPreview(rows);
+    } catch (error) {
+        showMessage(importMessage, Object.values(error.fieldErrors)[0] ?? error.message, true);
+    }
+}
+
+function categorySelectFor(type, value) {
+    const select = document.createElement("select");
+    const isIncome = type === "INCOME";
+    select.append(new Option(isIncome ? "Keine Kategorie" : "Bitte wählen", ""));
+    (isIncome ? categories.income : categories.expense).forEach((name) => select.append(new Option(name, name)));
+    select.value = value ?? "";
+    return select;
+}
+
+function renderPreview(rows) {
+    importPreview.replaceChildren();
+    previewRows = rows.map((row) => {
+        const tr = document.createElement("tr");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.setAttribute("aria-label", `Zeile ${row.rowNumber} übernehmen`);
+        const typeSelect = document.createElement("select");
+        typeSelect.setAttribute("aria-label", `Art in Zeile ${row.rowNumber}`);
+        typeSelect.append(new Option("Ausgabe", "EXPENSE"), new Option("Einnahme", "INCOME"));
+        typeSelect.value = row.type;
+        const categoryCell = el("td");
+        const hint = el("td");
+        const state = {
+            row,
+            tr,
+            checkbox,
+            typeSelect,
+            categorySelect: categorySelectFor(row.type, row.category),
+            hint,
+            hardProblem: row.problem !== null && !row.fixable,
+            typeProblem: row.fixable && row.problem.includes("Art „"),
+            typeTouched: false
+        };
+        state.categorySelect.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
+        categoryCell.append(state.categorySelect);
+
+        typeSelect.addEventListener("change", () => {
+            state.typeTouched = true;
+            const replacement = categorySelectFor(typeSelect.value, "");
+            replacement.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
+            replacement.addEventListener("change", () => updatePreviewRow(state, true));
+            state.categorySelect.replaceWith(replacement);
+            state.categorySelect = replacement;
+            updatePreviewRow(state, true);
+        });
+        state.categorySelect.addEventListener("change", () => updatePreviewRow(state, true));
+        checkbox.addEventListener("change", updateImportSummary);
+
+        const checkboxCell = el("td");
+        checkboxCell.append(checkbox);
+        const typeCell = el("td");
+        typeCell.append(typeSelect);
+        tr.append(
+            checkboxCell,
+            el("td", null, String(row.rowNumber)),
+            el("td", null, row.transactionDate ? formatDate(row.transactionDate) : "–"),
+            el("td", null, row.description || "–"),
+            el("td", "numeric", row.amount !== null ? currency.format(row.amount) : "–"),
+            typeCell,
+            categoryCell,
+            hint
+        );
+        if (state.hardProblem) {
+            typeSelect.disabled = true;
+            state.categorySelect.disabled = true;
+        }
+        importPreview.append(tr);
+        updatePreviewRow(state, false);
+        return state;
+    });
+    importPreviewCard.hidden = false;
+    updateImportSummary();
+}
+
+// A row is ready when it has no hard problem, an expense has a category and
+// an unrecognised type was chosen by hand.
+function isRowReady(state) {
+    if (state.hardProblem) return false;
+    if (state.typeProblem && !state.typeTouched) return false;
+    return state.typeSelect.value === "INCOME" || state.categorySelect.value !== "";
+}
+
+function updatePreviewRow(state, changedByUser) {
+    const ready = isRowReady(state);
+    state.checkbox.disabled = !ready;
+    if (!ready) state.checkbox.checked = false;
+    else if (changedByUser || state.row.problem === null) state.checkbox.checked = true;
+    state.tr.classList.toggle("invalid", !ready);
+    state.hint.className = ready ? "ok" : "problem";
+    state.hint.textContent = ready ? "Bereit" : (state.row.problem ?? "Bitte Kategorie wählen");
+    updateImportSummary();
+}
+
+function updateImportSummary() {
+    const ready = previewRows.filter(isRowReady).length;
+    const selected = previewRows.filter((state) => state.checkbox.checked).length;
+    importSummary.textContent = `${previewRows.length} Zeilen: ${ready} bereit, ${previewRows.length - ready} mit Hinweis. `
+        + `${selected} ausgewählt.`;
+    importConfirm.disabled = selected === 0;
+}
+
+importConfirm.addEventListener("click", async () => {
+    const selected = previewRows.filter((state) => state.checkbox.checked);
+    if (selected.length === 0) return;
+    importConfirm.disabled = true;
+    try {
+        const result = await request("/api/imports/csv/confirm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                rows: selected.map((state) => ({
+                    rowNumber: state.row.rowNumber,
+                    transactionDate: state.row.transactionDate,
+                    description: state.row.description,
+                    amount: state.row.amount,
+                    type: state.typeSelect.value,
+                    category: state.categorySelect.value
+                }))
+            })
+        });
+        const skipped = previewRows.length - result.imported;
+        let text = `${result.imported} ${result.imported === 1 ? "Buchung" : "Buchungen"} importiert, ${skipped} übersprungen.`;
+        if (result.skipped.length > 0) {
+            text += " Nicht gespeichert: "
+                + result.skipped.map((row) => `Zeile ${row.rowNumber} (${row.reason})`).join(", ") + ".";
+        }
+        resetImport();
+        showMessage(importMessage, text, result.skipped.length > 0);
+        await Promise.all([loadTransactions(), loadOverview()]);
+    } catch (error) {
+        showMessage(importMessage, error.message, true);
+        importConfirm.disabled = false;
+    }
+});
+
+importCancel.addEventListener("click", () => {
+    resetImport();
+    showMessage(importMessage, "Import abgebrochen. Es wurde nichts gespeichert.");
 });
 
 loadOpeningBalance();
