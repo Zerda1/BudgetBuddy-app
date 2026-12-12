@@ -6,40 +6,47 @@ only. Do not change code during a review.
 ## What to check
 
 **Structure**
-- Does the repository follow the layout in `architecture.md`?
-- Are imports consistent with the dependency rules table?
-- Does any route call an adapter or the ORM directly?
+- Is backend code placed in the appropriate feature package under
+  `backend/src/main/java/com/budgetbuddy`?
+- Does backend work follow `Controller -> Service -> Repository`?
+- Are API request and response data represented by the existing record
+  conventions?
 
-**BFF boundary**
-- Does frontend code call anything other than `/api`?
-- Is `fetch` used outside `apps/web/src/api`?
-- Are there secrets, keys or tokens in frontend code or `VITE_*` variables?
+**Application boundary**
+- Does frontend JavaScript call the backend under `/api`?
+- Is the frontend still served from
+  `backend/src/main/resources/static/` by Spring Boot?
+- Does browser code avoid direct database access?
 
-**Contracts and validation**
-- Does every endpoint have request and response schemas in
-  `packages/contracts`?
-- Are types duplicated by hand instead of inferred from the schema?
-- Is every external input validated before use?
+**Request data and validation**
+- Are request and response records consistent with the current feature types?
+- Are request bodies validated with Bean Validation and `@Valid` where
+  required?
+- Do tests cover validation behavior for changed request fields or endpoints?
 
 **Technology**
-- Are all dependencies listed in `tech-stack.md`? Are versions pinned?
-- Is a disallowed tool or pattern in use?
+- Are backend dependencies declared in `backend/pom.xml`?
+- Does the change preserve the Spring Boot configuration and the documented
+  PostgreSQL, local H2 and test H2 profiles?
 
 **Code quality**
-- Naming, error handling and configuration as in `coding-guidelines.md`?
-- Are loading, empty, error and success states handled on each screen?
+- Does the change follow the naming, error handling, configuration and
+  frontend patterns in `coding-guidelines.md`?
 
 **Tests and gates**
-- Do changed services and routes have tests?
-- Are lint, type check, tests and dependency-cruiser configured in CI?
+- Are integration tests added or updated for changed backend behavior?
+- Does `mvn --batch-mode verify` pass locally or in a clearly identified CI
+  run?
+- The repository configures Maven verification in GitHub Actions; no separate
+  lint, formatting, static type or architecture-check gate is documented.
 
 ## Severity
 
 | Severity | Meaning |
 |---|---|
-| Critical | Security or data risk, or a broken non-negotiable rule with user impact (secret in frontend, missing authorization, unvalidated input reaching the database) |
-| Major | Breaks an architecture rule or blocks maintainability (layer violation, duplicated contract, unlisted framework) |
-| Minor | Local quality issue (naming, missing state handling, missing test for an edge case) |
+| Critical | Verified security or data risk with significant user impact |
+| Major | Breaks the documented architecture or risks incorrect application behavior |
+| Minor | Local quality issue, such as naming or a missing test for an edge case |
 
 ## Report format
 
@@ -60,6 +67,6 @@ Rules for the report:
 - Every finding needs evidence from the repository. If you cannot point to a
   file and line, do not report it.
 - Say explicitly what you did not check.
-- If the project deviates from the prescribed stack as a whole, report that
-  once as a single finding with a migration proposal, not once per file.
+- Distinguish confirmed repository conventions from recommendations; do not
+  report differences from an unrelated stack as defects.
 - Order findings by severity, then by effort (cheapest fix first).

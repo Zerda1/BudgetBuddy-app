@@ -1,74 +1,47 @@
-# Prescribed technology stack
+# Technology stack
 
-This file is the single place where technology decisions are recorded. To run
-the course with a different stack, change this file and nothing else in the
-skill.
+This file records the technology verified in the repository. The Maven
+dependency manifest and application configuration are the source of truth.
 
-Versions: use the newest stable release at project start and pin the exact
-version in `package.json` (no `^` or `~`). Commit the lockfile.
-
-## Language and runtime
+## Language and build
 
 | Area | Prescribed | Notes |
 |---|---|---|
-| Language | TypeScript, `strict: true` | No `any`; use `unknown` and narrow |
-| Runtime | Node.js, current Active LTS | Declared in `.nvmrc` and `engines` |
-| Package manager | npm with workspaces | One lockfile at the repository root |
-| Module format | ES modules | `"type": "module"` |
+| Language | Java 21 | Configured by `java.version` in `backend/pom.xml` |
+| Framework | Spring Boot 3.4.x | Parent version is declared in `backend/pom.xml` |
+| Build | Maven | Backend manifest: `backend/pom.xml` |
 
-## Frontend (`apps/web`)
+## Frontend (static resources)
 
-| Area | Prescribed | Not allowed without approval |
+| Area | Used | Notes |
 |---|---|---|
-| Framework | React with function components and hooks | Class components, other SPA frameworks |
-| Build tool | Vite | Custom webpack setups |
-| Routing | React Router | Hand-written routers |
-| Server state | TanStack Query | Fetching in `useEffect` |
-| Client state | React state and context | Redux, MobX and similar |
-| Forms | React Hook Form with the Zod resolver | Uncontrolled ad-hoc validation |
-| Styling | CSS Modules with the tokens from the `ui-design-system` skill | UI kits that ship their own theme, inline styles, hard-coded colors |
-| Tests | Vitest and React Testing Library | Snapshot-only tests |
+| Delivery | Spring Boot static resources | Files are under `backend/src/main/resources/static` |
+| Markup and styles | HTML and CSS | Served by the Spring Boot application |
+| Behavior | Plain JavaScript | Calls the REST API under `/api` with `fetch` |
+| Frontend build | No separate frontend build is configured | Static files are served directly |
 
-## Backend for Frontend (`apps/bff`)
+## Backend (Spring Boot)
 
-| Area | Prescribed | Not allowed without approval |
+| Area | Used | Notes |
 |---|---|---|
-| HTTP framework | Fastify | Express, NestJS |
-| Validation | Zod schemas from `packages/contracts` | Manual `if` validation |
-| Database access | Prisma ORM, used only in `adapters/` | Raw SQL string concatenation |
-| Database | SQLite for the course MVP | A second database technology |
-| External HTTP calls | Built-in `fetch` with timeout and error mapping | Extra HTTP client libraries |
-| Logging | Fastify's built-in pino logger | `console.log` in committed code |
-| Configuration | Environment variables parsed with Zod at startup | Reading `process.env` outside `config/` |
-| Tests | Vitest; routes tested with `fastify.inject()` | Tests that need a running server |
-
-## Shared (`packages/contracts`)
-
-| Area | Prescribed |
-|---|---|
-| Schemas | Zod; export the schema and the inferred type together |
-| Naming | `<Thing>RequestSchema`, `<Thing>ResponseSchema`, types without the suffix |
+| HTTP and static resources | `spring-boot-starter-web` | Spring MVC controllers expose `/api` endpoints |
+| Persistence | `spring-boot-starter-data-jpa` | Spring Data JPA repositories |
+| Request validation | `spring-boot-starter-validation` | Bean Validation on request records |
+| Default database | PostgreSQL | Configured in `application.properties`; connection values can be overridden with environment variables |
+| Local database | H2 in memory | Configured by the `local` profile |
+| Test database | H2 in memory | Configured in test resources and test application properties |
+| Test dependencies | `spring-boot-starter-test` | Includes the test framework and Spring test support |
 
 ## Quality gates
 
-These run locally and in GitHub Actions on every pull request. A failing gate
-blocks the merge.
+The repository configures Maven verification in GitHub Actions for pushes and
+pull requests that change `backend/**` or the workflow file.
 
 | Gate | Tool | Command |
 |---|---|---|
-| Formatting | Prettier | `npm run format:check` |
-| Linting | ESLint with typescript-eslint | `npm run lint` |
-| Types | TypeScript compiler | `npm run typecheck` |
-| Unit and route tests | Vitest | `npm test` |
-| Architecture rules | dependency-cruiser | `npm run depcruise` |
-| Dependency vulnerabilities | npm audit | `npm audit --audit-level=high` |
-| Secrets | GitHub secret scanning and push protection | Repository setting |
+| Build and tests | Maven | `mvn --batch-mode verify` from `backend` |
 
 ## Adding a dependency
 
-Before adding a package, check that:
-
-1. the standard library or an already listed package cannot do the job,
-2. the package is actively maintained and has a permissive license,
-3. the exact version is pinned and the lockfile is committed,
-4. the pull request states in one line why it is needed.
+Declare backend dependencies in `backend/pom.xml`. The Spring Boot parent
+manages versions for the dependencies in the current manifest.

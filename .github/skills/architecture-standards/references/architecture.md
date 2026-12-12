@@ -2,93 +2,81 @@
 
 ## Why a BFF
 
-- The browser is untrusted. Secrets, authorization and validation must run on
-  a server we control.
-- Screens need data in the shape they display. The BFF aggregates and trims so
-  components stay simple.
-- One place for sessions, error handling, logging and rate limits.
-
-There is exactly one BFF for the web frontend. It is not a general-purpose
-API for other clients. If a second client appears (for example a mobile app),
-it gets its own BFF or the shared logic moves into a service behind both.
+A separate Backend for Frontend is not used. The Spring Boot application serves
+the frontend and its REST API from one application. The browser uses that API
+for application data; persistence and feature operations remain on the server.
 
 ## Repository layout
 
 ```
-apps/
-  web/                     # React single-page application
-    src/
-      pages/               # route-level components, one folder per screen
-      features/            # feature components and hooks, grouped by domain
-      api/                 # the only place that calls fetch
-      ui/                  # presentational components, no data fetching
-      lib/                 # small pure helpers
-  bff/                     # Backend for Frontend
-    src/
-      routes/              # HTTP only: parse, validate, call service, respond
-      services/            # use cases and business rules, no HTTP, no SQL
-      adapters/            # database repositories and external API clients
-      config/              # environment parsing and validation
-      plugins/             # cross-cutting: auth, error handler, logging
-packages/
-  contracts/               # Zod schemas and inferred types for /api
+backend/
+  pom.xml                  # Maven build, Spring Boot parent and dependencies
+  src/main/java/com/budgetbuddy/
+    openingbalance/         # opening-balance feature
+    overview/               # monthly-overview feature
+    recurring/              # recurring items and transactions
+    *Controller.java        # HTTP endpoints under /api
+    *Service.java           # feature operations
+    *Repository.java        # Spring Data JPA persistence
+    *Request.java           # request data records
+    *Response.java          # response data records
+  src/main/resources/
+    application*.properties # database and runtime configuration
+    static/                 # HTML, CSS and JavaScript served by Spring Boot
+  src/test/
+    java/                   # integration tests
+    resources/              # test configuration
+.github/workflows/maven.yml # Maven verification in GitHub Actions
 ```
 
 ## Dependency rules
 
-| From | May import | Must not import |
+| From | May depend on | Responsibility |
 |---|---|---|
-| `web/pages` | `features`, `ui`, `lib` | `api` directly, `bff`, `adapters` |
-| `web/features` | `api`, `ui`, `lib`, `contracts` | `pages`, `bff` |
-| `web/api` | `contracts`, `lib` | `features`, `pages`, `ui` |
-| `web/ui` | `lib` | `api`, `features`, `pages` |
-| `bff/routes` | `services`, `contracts`, `plugins` | `adapters`, ORM client |
-| `bff/services` | adapter interfaces, `contracts` types | `routes`, HTTP objects |
-| `bff/adapters` | ORM client, HTTP client, `config` | `routes`, `services` |
-| `contracts` | Zod only | anything in `apps/` |
+| `static/app.js` | REST endpoints under `/api` | Browser-side interactions and rendering |
+| `*Controller` | matching feature service | HTTP request mapping and response |
+| `*Service` | matching Spring Data repository | Feature operations and persistence coordination |
+| `*Repository` | Spring Data JPA | Entity persistence |
+| Request/response records | Java types and Bean Validation annotations where needed | API input and output data |
 
-These rules are enforced by dependency-cruiser in CI
-(`.dependency-cruiser.cjs`). The skill explains them; the check verifies them.
+This is the layering followed by the existing application. No separate
+architecture-rule checker is configured in the repository.
 
 ## Request flow
 
-1. A feature hook calls a function in `web/api`.
-2. `web/api` sends the request to `/api/...` with credentials and parses the
-   response with the contract schema.
-3. The BFF route validates input with the same schema.
-4. The route calls one service function with plain, validated data.
-5. The service applies business rules and calls adapters.
-6. Adapters talk to the database or an external API and map results to
-   domain objects.
-7. The service returns a view model; the route sends it with the status code.
+1. A user interacts with the static HTML interface.
+2. `backend/src/main/resources/static/app.js` calls an `/api/...` endpoint with
+   `fetch`.
+3. A Spring MVC controller receives the request. Request bodies use
+   `@Valid` where validation is required.
+4. The controller delegates feature work to a service.
+5. The service uses a Spring Data JPA repository to read or persist data.
+6. The controller returns a response record to the browser.
 
 ## BFF endpoint design
 
-- Base path `/api`. Paths in kebab-case, plural nouns for collections:
-  `/api/events`, `/api/events/:eventId/registrations`.
-- Screen-shaped reads are allowed and encouraged:
-  `GET /api/dashboard` may combine several sources.
-- JSON properties in camelCase. Dates as ISO 8601 strings in UTC.
-- Lists are paginated (`limit`, `cursor`) and never unbounded.
-- Errors use Problem Details (RFC 9457): `type`, `title`, `status`, `detail`,
-  plus `errors` for field-level validation messages.
-- Status codes: 200, 201, 204, 400 validation, 401 not signed in,
-  403 not allowed, 404 not found, 409 conflict, 500 unexpected.
+- API base path: `/api`. Existing resources include `/api/opening-balance`,
+  `/api/recurring-items`, `/api/transactions` and `/api/overview`.
+- Controllers use Spring MVC mapping annotations and return feature response
+  records.
+- Request validation uses Jakarta Bean Validation annotations and Spring's
+  `@Valid` at controller boundaries.
+- Keep endpoint paths, HTTP methods, payloads and status codes consistent
+  with the existing controller and integration-test patterns.
 
 ## Sessions and authorization
 
-- The BFF keeps the session in a cookie: `HttpOnly`, `Secure`, `SameSite=Lax`.
-- Tokens for external systems stay in the BFF. They are never sent to the
-  browser and never stored in `localStorage`.
-- Authorization is checked in services, per use case. Hiding a button in the
-  UI is not authorization.
-- State-changing requests require a CSRF protection measure (same-site cookie
-  plus an origin check at minimum).
+No session or authorization layer is configured in the current application
+dependencies and source. Do not describe the application as providing
+authentication or authorization unless that implementation is added and
+verified.
 
 ## Frontend rules
 
-- Server data lives in the query cache (TanStack Query), not in global state.
-- Components do not call `fetch`. They use feature hooks, which use `web/api`.
-- `ui/` components receive data and callbacks through props only.
-- Route-level code splitting per page.
-- Every screen handles four states: loading, empty, error, success.
+- The frontend consists of static HTML, CSS and JavaScript under
+  `backend/src/main/resources/static/`.
+- Spring Boot serves these files from the same application as the API.
+- JavaScript uses `fetch` to call `/api`; show request failures through the
+  existing user-facing message handling.
+- Build on the existing DOM and form patterns rather than introducing an
+  unconfigured frontend framework or build system.
