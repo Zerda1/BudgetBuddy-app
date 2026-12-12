@@ -42,6 +42,12 @@ public class RecurringItemService {
     @Transactional
     public RecurringItemResponse update(Long id, RecurringItemRequest request) {
         RecurringItem item = getItem(id);
+        if (transactions.findByRecurringItemIdAndOccurrenceDate(id, request.nextOccurrenceDate()).isPresent()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Diese Fälligkeit wurde für die Position bereits abgeschlossen."
+            );
+        }
         item.update(
                 request.description().trim(),
                 request.amount(),
@@ -82,12 +88,12 @@ public class RecurringItemService {
 
     private CompletedTransactionResponse completeNewOccurrence(Long id, LocalDate occurrenceDate) {
         RecurringItem item = recurringItems.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recurring item not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wiederkehrende Position nicht gefunden."));
         return transactions.findByRecurringItemIdAndOccurrenceDate(id, occurrenceDate)
                 .map(CompletedTransactionResponse::from)
                 .orElseGet(() -> {
                     if (!item.isActive() || !item.getNextOccurrenceDate().equals(occurrenceDate)) {
-                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Occurrence is not currently planned");
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Diese Fälligkeit ist gerade nicht offen.");
                     }
 
                     CompletedTransaction transaction = transactions.save(
@@ -100,6 +106,6 @@ public class RecurringItemService {
 
     private RecurringItem getItem(Long id) {
         return recurringItems.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recurring item not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wiederkehrende Position nicht gefunden."));
     }
 }

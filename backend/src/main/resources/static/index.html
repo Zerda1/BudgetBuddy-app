@@ -81,7 +81,8 @@
             <label for="recurring-description">Beschreibung</label>
             <input id="recurring-description" name="description" maxlength="160" required>
             <label for="recurring-amount">Betrag in Euro</label>
-            <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required>
+            <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="recurring-amount-error">
+            <p id="recurring-amount-error" class="field-error" hidden></p>
             <label for="recurring-category">Kategorie</label>
             <input id="recurring-category" name="category" maxlength="80" required>
             <label for="recurring-type">Art</label>
@@ -90,7 +91,8 @@
                 <option value="INCOME">Einnahme</option>
             </select>
             <label for="recurring-date">Nächste Fälligkeit</label>
-            <input id="recurring-date" name="nextOccurrenceDate" type="date" required>
+            <input id="recurring-date" name="nextOccurrenceDate" type="date" required aria-describedby="recurring-nextOccurrenceDate-error">
+            <p id="recurring-nextOccurrenceDate-error" class="field-error" hidden></p>
             <div class="button-row">
                 <button id="recurring-submit" type="submit">Monatliche Position anlegen</button>
                 <button id="recurring-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>

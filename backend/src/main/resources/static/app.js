@@ -315,6 +315,7 @@ function makeButton(label, action, className = "secondary") {
 }
 
 function editRecurringItem(item) {
+    clearFieldErrors(recurringForm);
     recurringId.value = item.id;
     document.querySelector("#recurring-description").value = item.description;
     document.querySelector("#recurring-amount").value = item.amount;
@@ -328,6 +329,7 @@ function editRecurringItem(item) {
 
 function resetRecurringForm() {
     recurringForm.reset();
+    clearFieldErrors(recurringForm);
     recurringId.value = "";
     document.querySelector("#recurring-date").value = localDate;
     recurringSubmit.textContent = "Monatliche Position anlegen";
@@ -348,7 +350,7 @@ async function loadRecurringItems() {
         items.forEach((item) => {
             const row = document.createElement("li");
             const label = document.createElement("span");
-            label.textContent = `${item.description} · ${item.category} · ${currency.format(item.amount)} · ${item.type === "INCOME" ? "Einnahme" : "Ausgabe"} · nächste Fälligkeit ${item.nextOccurrenceDate} · ${item.active ? "aktiv" : "pausiert"}`;
+            label.textContent = `${item.description} · ${item.category} · ${currency.format(item.amount)} · ${typeLabel(item.type)} · nächste Fälligkeit ${item.nextOccurrenceDate} · ${item.active ? "aktiv" : "pausiert"}`;
             row.append(label);
             row.append(makeButton("Bearbeiten", () => editRecurringItem(item)));
             row.append(makeButton(item.active ? "Pausieren" : "Fortsetzen", async () => {
@@ -360,6 +362,7 @@ async function loadRecurringItems() {
                 }
             }));
             row.append(makeButton("Löschen", async () => {
+                if (!window.confirm(`Möchtest du „${item.description}“ wirklich löschen?`)) return;
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
                     showMessage(recurringMessage, "Wiederkehrende Position gelöscht.");
@@ -382,7 +385,7 @@ recurringForm.addEventListener("submit", async (event) => {
     const id = recurringId.value;
     const payload = {
         description: document.querySelector("#recurring-description").value,
-        amount: Number(document.querySelector("#recurring-amount").value),
+        amount: document.querySelector("#recurring-amount").value,
         category: document.querySelector("#recurring-category").value,
         type: document.querySelector("#recurring-type").value,
         nextOccurrenceDate: document.querySelector("#recurring-date").value
@@ -398,6 +401,7 @@ recurringForm.addEventListener("submit", async (event) => {
         resetRecurringForm();
         await Promise.all([loadRecurringItems(), loadOverview()]);
     } catch (error) {
+        showFieldErrors(recurringForm, "recurring", error.fieldErrors);
         showMessage(recurringMessage, error.message, true);
     } finally {
         recurringSubmit.disabled = false;
