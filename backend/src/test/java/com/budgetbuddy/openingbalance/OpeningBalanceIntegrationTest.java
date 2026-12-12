@@ -183,4 +183,93 @@ class OpeningBalanceIntegrationTest {
 
         org.junit.jupiter.api.Assertions.assertTrue(recurringItems.findAll().isEmpty());
     }
+
+    @Test
+    void acceptsZeroAndSeventeenIntegerDigitsExactly() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":0,"effectiveDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":"-12345678901234567.89","effectiveDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new java.math.BigDecimal("-12345678901234567.89"),
+                repository.findById(1L).orElseThrow().getAmount()
+        );
+    }
+
+    @Test
+    void rejectsTooManyDigitsWithFieldErrorAndKeepsOldValue() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":250.00,"effectiveDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isOk());
+
+        for (String amount : new String[] {"\"123456789012345678\"", "\"10.123\""}) {
+            mockMvc.perform(put("/api/opening-balance")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"amount":%s,"effectiveDate":"2026-02-01"}
+                                    """.formatted(amount)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.amount", is("Höchstens 17 Stellen vor und 2 Stellen nach dem Komma.")));
+        }
+
+        mockMvc.perform(get("/api/opening-balance"))
+                .andExpect(jsonPath("$.amount", is(250.00)))
+                .andExpect(jsonPath("$.effectiveDate", is("2026-01-01")));
+    }
+
+    @Test
+    void transactionsBeforeOpeningDateDoNotChangeEstimate() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":100.00,"effectiveDate":"2026-05-10"}
+                                """))
+                .andExpect(status().isOk());
+        for (String date : new String[] {"2026-05-09", "2026-05-10"}) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                                    "/api/transactions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"amount":30.00,"category":"Freizeit","type":"EXPENSE","transactionDate":"%s"}
+                                    """.formatted(date)))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-05"))
+                .andExpect(jsonPath("$.completedExpenses", is(60.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(70.00)));
+    }
+
+    @Test
+    void openingBalanceCanBeCorrected() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":100.00,"effectiveDate":"2026-05-01"}
+                                """))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":-20.50,"effectiveDate":"2026-06-01"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/opening-balance"))
+                .andExpect(jsonPath("$.amount", is(-20.50)))
+                .andExpect(jsonPath("$.effectiveDate", is("2026-06-01")));
+        org.junit.jupiter.api.Assertions.assertEquals(1, repository.count());
+    }
 }
