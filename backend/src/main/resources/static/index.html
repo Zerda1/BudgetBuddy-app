@@ -40,10 +40,22 @@
                 <p class="eyebrow" id="page-eyebrow">Dein Finanzüberblick</p>
                 <h1 id="page-title">Übersicht</h1>
             </div>
-            <label class="month-picker" for="overview-month">
-                <span>Monat</span>
-                <input id="overview-month" type="month">
-            </label>
+            <div class="month-picker" role="group" aria-labelledby="month-picker-label">
+                <span id="month-picker-label">Monat</span>
+                <div class="month-controls">
+                    <button id="month-prev" class="btn btn-icon" type="button" aria-label="Vorheriger Monat">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                    </button>
+                    <select id="month-select" aria-label="Monat"></select>
+                    <select id="year-select" aria-label="Jahr"></select>
+                    <button id="month-next" class="btn btn-icon" type="button" aria-label="Nächster Monat">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+                <!-- Selected month as "YYYY-MM". A hidden field instead of type="month",
+                     because Safari and Firefox on desktop do not show a month picker. -->
+                <input id="overview-month" type="hidden">
+            </div>
         </header>
 
         <!-- Übersicht -->
@@ -58,6 +70,34 @@
                     <p id="balance-note" class="hero-note"></p>
                 </div>
                 <dl id="overview-values" class="hero-stats"></dl>
+
+                <div class="hero-opening on-dark" aria-labelledby="balance-heading">
+                    <div class="opening-summary">
+                        <p>
+                            <span id="balance-heading" class="hero-label">Startsaldo</span>
+                            <strong id="opening-summary">noch nicht festgelegt</strong>
+                        </p>
+                        <button id="opening-toggle" class="btn btn-small btn-on-dark" type="button" aria-expanded="false" aria-controls="opening-balance-form" hidden>Startsaldo ändern</button>
+                    </div>
+                    <form id="opening-balance-form" class="opening-form" novalidate>
+                        <p id="opening-intro" class="hero-note">Trag ein, wie viel aktuell auf deinem Konto ist. Davon ausgehend schätzt BudgetBuddy deinen Kontostand.</p>
+                        <div class="opening-fields">
+                            <div class="field">
+                                <label for="opening-amount">Betrag in Euro</label>
+                                <input id="opening-amount" name="amount" type="number" step="0.01" required aria-describedby="opening-amount-error opening-amount-hint">
+                                <p id="opening-amount-error" class="field-error" hidden></p>
+                            </div>
+                            <div class="field">
+                                <label for="opening-date">Gültig ab</label>
+                                <input id="opening-date" name="effectiveDate" type="date" required aria-describedby="opening-effectiveDate-error">
+                                <p id="opening-effectiveDate-error" class="field-error" hidden></p>
+                            </div>
+                            <button class="btn btn-accent" type="submit">Startsaldo speichern</button>
+                        </div>
+                        <p id="opening-amount-hint" class="hero-note">Auch 0 oder ein negativer Betrag ist möglich.</p>
+                    </form>
+                    <p id="opening-message" class="message" role="status" aria-live="polite"></p>
+                </div>
             </div>
 
             <p id="savings-status" class="message" role="status" aria-live="polite" hidden></p>
@@ -90,26 +130,6 @@
                         <h3>Sparziele</h3>
                         <div id="goal-summary" class="goal-summary"></div>
                         <a class="text-link" href="#sparziele">Alle Sparziele ansehen</a>
-                    </article>
-                    <article class="card" aria-labelledby="balance-heading">
-                        <h3 id="balance-heading">Startsaldo</h3>
-                        <form id="opening-balance-form" class="form" novalidate>
-                            <div class="field-row">
-                                <div class="field">
-                                    <label for="opening-amount">Betrag in Euro</label>
-                                    <input id="opening-amount" name="amount" type="number" step="0.01" required aria-describedby="opening-amount-error">
-                                    <p id="opening-amount-error" class="field-error" hidden></p>
-                                </div>
-                                <div class="field">
-                                    <label for="opening-date">Gültig ab</label>
-                                    <input id="opening-date" name="effectiveDate" type="date" required aria-describedby="opening-effectiveDate-error">
-                                    <p id="opening-effectiveDate-error" class="field-error" hidden></p>
-                                </div>
-                            </div>
-                            <p class="hint">Auch 0 oder ein negativer Betrag ist möglich.</p>
-                            <button class="btn btn-primary" type="submit">Startsaldo speichern</button>
-                        </form>
-                        <p id="opening-message" class="message" role="status" aria-live="polite"></p>
                     </article>
                 </div>
             </div>
