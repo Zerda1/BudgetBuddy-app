@@ -29,6 +29,11 @@ const savingsMessage = document.querySelector("#savings-message");
 const savingsList = document.querySelector("#savings-list");
 const savingsSubmit = document.querySelector("#savings-submit");
 const savingsCancel = document.querySelector("#savings-cancel");
+const balanceValue = document.querySelector("#balance-value");
+const balanceNote = document.querySelector("#balance-note");
+const flowChart = document.querySelector("#flow-chart");
+const categoryChart = document.querySelector("#category-chart");
+const goalSummary = document.querySelector("#goal-summary");
 let categories = { expense: [], income: [] };
 
 const today = new Date();
@@ -43,6 +48,60 @@ document.querySelector("#transaction-date").value = localDate;
 overviewMonth.value = localDate.slice(0, 7);
 
 const currency = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+const monthFormat = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
+
+// "2026-12-24" -> "24.12.2026" (parsed as local date, not UTC).
+function formatDate(isoDate) {
+    if (!isoDate) return "";
+    const [year, month, day] = isoDate.split("-").map(Number);
+    return dateFormat.format(new Date(year, month - 1, day));
+}
+
+function selectedMonthLabel() {
+    const [year, month] = overviewMonth.value.split("-").map(Number);
+    return monthFormat.format(new Date(year, month - 1, 1));
+}
+
+// Creates an element with an optional class name and text.
+function el(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+}
+
+function emptyItem(text) {
+    return el("li", "empty", text);
+}
+
+// ---------- Navigation between the four sections ----------
+
+const views = ["uebersicht", "buchungen", "wiederkehrend", "sparziele"];
+
+function showView() {
+    const name = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
+    let active;
+    views.forEach((view) => {
+        const section = document.querySelector(`#view-${view}`);
+        section.hidden = view !== name;
+        if (view === name) active = section;
+    });
+    document.querySelectorAll(".nav-link").forEach((link) => {
+        if (link.dataset.view === name) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+    });
+    document.querySelector("#page-title").textContent = active.dataset.title;
+    document.querySelector("#page-eyebrow").textContent = active.dataset.eyebrow;
+    document.title = `BudgetBuddy – ${active.dataset.title}`;
+}
+
+window.addEventListener("hashchange", () => {
+    showView();
+    document.querySelector("#content").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+});
+showView();
 
 function showMessage(element, text, isError = false) {
     element.textContent = text;
@@ -144,37 +203,148 @@ openingForm.addEventListener("submit", async (event) => {
 });
 
 function addSummaryValue(label, value) {
-    const term = document.createElement("dt");
-    const detail = document.createElement("dd");
-    term.textContent = label;
-    detail.textContent = value;
-    overviewValues.append(term, detail);
+    const group = el("div");
+    group.append(el("dt", "", label), el("dd", "", value));
+    overviewValues.append(group);
+}
+
+// Two horizontal bars (income, expenses), each split into completed and planned.
+function renderFlowChart(overview) {
+    const rows = [
+        { label: "Einnahmen", completed: Number(overview.completedIncome), planned: Number(overview.plannedIncome) },
+        { label: "Ausgaben", completed: Number(overview.completedExpenses), planned: Number(overview.plannedExpenses) }
+    ];
+    const max = Math.max(...rows.map((row) => row.completed + row.planned), 1);
+    flowChart.replaceChildren();
+
+    const legend = el("ul", "legend");
+    const done = el("li"); done.append(el("span", "swatch"), "abgeschlossen");
+    const planned = el("li"); planned.append(el("span", "swatch planned"), "geplant");
+    legend.append(done, planned);
+    flowChart.append(legend);
+
+    rows.forEach((row) => {
+        const wrapper = el("div", "bar-row");
+        const head = el("div", "bar-head");
+        head.append(el("span", "", row.label), el("strong", "", currency.format(row.completed + row.planned)));
+        const track = el("div", "bar-track");
+        track.setAttribute("role", "img");
+        track.setAttribute(
+            "aria-label",
+            `${row.label}: ${currency.format(row.completed)} abgeschlossen, ${currency.format(row.planned)} geplant`
+        );
+        [["bar", row.completed, "abgeschlossen"], ["bar planned", row.planned, "geplant"]].forEach(([cls, value, text]) => {
+            if (value <= 0) return;
+            const bar = el("span", cls);
+            bar.style.width = `${(value / max) * 100}%`;
+            bar.title = `${row.label} ${text}: ${currency.format(value)}`;
+            track.append(bar);
+        });
+        const sub = el("p", "bar-sub", `${currency.format(row.completed)} abgeschlossen · ${currency.format(row.planned)} geplant`);
+        wrapper.append(head, track, sub);
+        flowChart.append(wrapper);
+    });
+}
+
+// One bar per expense category, largest first.
+function renderCategoryChart(transactions) {
+    const totals = new Map();
+    transactions
+        .filter((transaction) => transaction.type === "EXPENSE")
+        .forEach((transaction) => {
+            const name = transaction.category || "Ohne Kategorie";
+            totals.set(name, (totals.get(name) ?? 0) + Number(transaction.amount));
+        });
+    categoryChart.replaceChildren();
+    if (totals.size === 0) {
+        categoryChart.append(el("p", "hint", "Noch keine einmaligen Ausgaben in diesem Monat. Erfasse sie unter „Buchungen“."));
+        return;
+    }
+    const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+    const sum = sorted.reduce((total, [, value]) => total + value, 0);
+    const max = sorted[0][1];
+    sorted.forEach(([name, value]) => {
+        const wrapper = el("div", "bar-row");
+        const head = el("div", "bar-head");
+        const share = Math.round((value / sum) * 100);
+        head.append(el("span", "", name), el("strong", "", `${currency.format(value)} · ${share} %`));
+        const track = el("div", "bar-track");
+        track.setAttribute("role", "img");
+        track.setAttribute("aria-label", `${name}: ${currency.format(value)}, ${share} Prozent der Ausgaben`);
+        const bar = el("span", "bar");
+        bar.style.width = `${(value / max) * 100}%`;
+        track.append(bar);
+        wrapper.append(head, track);
+        categoryChart.append(wrapper);
+    });
+}
+
+// SVG progress ring for a savings goal.
+function progressRing(percent, reached, small = false) {
+    const svgNs = "http://www.w3.org/2000/svg";
+    const radius = 30;
+    const circumference = 2 * Math.PI * radius;
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("viewBox", "0 0 80 80");
+    svg.setAttribute("class", `ring${small ? " ring-small" : ""}${reached ? " reached" : ""}`);
+    svg.setAttribute("aria-hidden", "true");
+    const track = document.createElementNS(svgNs, "circle");
+    const value = document.createElementNS(svgNs, "circle");
+    [track, value].forEach((circle) => {
+        circle.setAttribute("cx", "40");
+        circle.setAttribute("cy", "40");
+        circle.setAttribute("r", String(radius));
+    });
+    track.setAttribute("class", "ring-track");
+    value.setAttribute("class", "ring-value");
+    const clamped = Math.max(0, Math.min(100, Number(percent)));
+    value.setAttribute("stroke-dasharray", String(circumference));
+    value.setAttribute("stroke-dashoffset", String(circumference * (1 - clamped / 100)));
+    if (clamped === 0) value.setAttribute("stroke-opacity", "0");
+    const label = document.createElementNS(svgNs, "text");
+    label.setAttribute("x", "40");
+    label.setAttribute("y", "40");
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("dominant-baseline", "central");
+    label.setAttribute("class", "ring-label");
+    label.textContent = `${Math.round(clamped)} %`;
+    svg.append(track, value, label);
+    return svg;
+}
+
+function itemMain(title, meta) {
+    const main = el("div", "item-main");
+    main.append(el("div", "item-title", title), el("div", "item-meta", meta));
+    return main;
+}
+
+function amountElement(amount, type) {
+    const isIncome = type === "INCOME";
+    return el("span", `amount${isIncome ? " income" : ""}`, `${isIncome ? "+" : "−"} ${currency.format(amount)}`);
 }
 
 function renderOccurrences(list, occurrences, emptyText) {
     list.replaceChildren();
     if (occurrences.length === 0) {
-        const empty = document.createElement("li");
-        empty.textContent = emptyText;
-        list.append(empty);
+        list.append(emptyItem(emptyText));
         return;
     }
 
     occurrences.forEach((occurrence) => {
-        const row = document.createElement("li");
-        const label = document.createElement("span");
-        label.textContent = `${occurrence.date}: ${occurrence.description} · ${occurrence.category} · ${currency.format(occurrence.amount)} · ${typeLabel(occurrence.type)}`;
-        row.append(label);
+        const row = el("li");
+        row.append(
+            itemMain(occurrence.description, `${formatDate(occurrence.date)} · ${occurrence.category} · ${typeLabel(occurrence.type)}`),
+            amountElement(occurrence.amount, occurrence.type)
+        );
         if (!occurrence.completable) {
-            const hint = document.createElement("small");
-            hint.textContent = "Erst die frühere Fälligkeit abschließen";
-            row.append(hint);
+            row.append(el("small", "hint", "Erst die frühere Fälligkeit abschließen"));
             list.append(row);
             return;
         }
         const button = document.createElement("button");
+        button.type = "button";
         button.textContent = occurrence.type === "INCOME" ? "Als erhalten markieren" : "Als bezahlt markieren";
-        button.className = "secondary";
+        button.className = "btn btn-small btn-outline";
         button.addEventListener("click", async () => {
             button.disabled = true;
             try {
@@ -198,19 +368,23 @@ async function loadOverview() {
     try {
         const overview = await request(`/api/overview?month=${encodeURIComponent(overviewMonth.value)}`);
         overviewValues.replaceChildren();
+        if (!overview.hasOpeningBalance) {
+            balanceValue.textContent = "–";
+            balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trage ihn unten unter „Startsaldo“ ein.";
+        } else if (overview.estimatedBalance === null) {
+            balanceValue.textContent = "–";
+            balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
+        } else {
+            balanceValue.textContent = currency.format(overview.estimatedBalance);
+            balanceNote.textContent = `Ende ${selectedMonthLabel()} · Startsaldo ab ${formatDate(overview.openingDate)}`;
+        }
         addSummaryValue("Einnahmen abgeschlossen", currency.format(overview.completedIncome));
         addSummaryValue("Ausgaben abgeschlossen", currency.format(overview.completedExpenses));
         addSummaryValue("Saldo im Monat", currency.format(overview.completedNet));
-        let balanceText = "Noch kein Startsaldo festgelegt";
-        if (overview.hasOpeningBalance) {
-            balanceText = overview.estimatedBalance === null
-                ? `Startsaldo gilt erst ab ${overview.openingDate}`
-                : currency.format(overview.estimatedBalance);
-        }
-        addSummaryValue("Geschätzter Kontostand am Monatsende", balanceText);
         addSummaryValue("Geplante Einnahmen", currency.format(overview.plannedIncome));
         addSummaryValue("Geplante Ausgaben", currency.format(overview.plannedExpenses));
         addSummaryValue("Geplant verbleibend", currency.format(overview.plannedRemaining));
+        renderFlowChart(overview);
         showMessage(
             overviewMessage,
             overview.hasMonthlyData
@@ -218,12 +392,11 @@ async function loadOverview() {
                 : "Für diesen Monat gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten."
         );
         if (overview.savingsMonthlyNeeded !== null) {
-            addSummaryValue("Sparrate für deine Ziele", currency.format(overview.savingsMonthlyNeeded));
             showMessage(
                 savingsStatus,
                 overview.savingsCovered
-                    ? "Das geplant Verbleibende deckt die Sparrate für deine Ziele."
-                    : "Das geplant Verbleibende reicht nicht für die Sparrate deiner Ziele.",
+                    ? `Das geplant Verbleibende deckt die Sparrate für deine Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`
+                    : `Das geplant Verbleibende reicht nicht für die Sparrate deiner Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`,
                 !overview.savingsCovered
             );
             savingsStatus.hidden = false;
@@ -303,21 +476,22 @@ async function loadTransactions() {
             `/api/transactions?month=${encodeURIComponent(overviewMonth.value)}`
         );
         transactionList.replaceChildren();
+        renderCategoryChart(transactions);
         if (transactions.length === 0) {
-            const empty = document.createElement("li");
-            empty.textContent = "Für diesen Monat gibt es noch keine einzelnen Buchungen.";
-            transactionList.append(empty);
+            transactionList.append(emptyItem("Für diesen Monat gibt es noch keine einzelnen Buchungen."));
             return;
         }
 
         transactions.forEach((transaction) => {
-            const row = document.createElement("li");
-            const label = document.createElement("span");
-            const parts = [transaction.description, transaction.category].filter((part) => part);
-            label.textContent = `${transaction.transactionDate}: ${parts.join(" · ") || "ohne Beschreibung"} · ${currency.format(transaction.amount)} · ${typeLabel(transaction.type)}`;
-            row.append(label);
-            row.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
-            row.append(makeButton("Löschen", async () => {
+            const row = el("li");
+            const title = transaction.description || transaction.category || "ohne Beschreibung";
+            const meta = [formatDate(transaction.transactionDate), transaction.description ? transaction.category : "", typeLabel(transaction.type)]
+                .filter((part) => part)
+                .join(" · ");
+            row.append(itemMain(title, meta), amountElement(transaction.amount, transaction.type));
+            const actions = el("div", "item-actions");
+            actions.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
+            actions.append(makeButton("Löschen", async () => {
                 const name = transaction.description || transaction.category || "diese Buchung";
                 if (!window.confirm(`Möchtest du „${name}“ wirklich löschen?`)) return;
                 try {
@@ -327,7 +501,8 @@ async function loadTransactions() {
                 } catch (error) {
                     showMessage(transactionMessage, error.message, true);
                 }
-            }));
+            }, "btn btn-small btn-danger"));
+            row.append(actions);
             transactionList.append(row);
         });
     } catch (error) {
@@ -368,7 +543,7 @@ transactionForm.addEventListener("submit", async (event) => {
 
 transactionCancel.addEventListener("click", resetTransactionForm);
 
-function makeButton(label, action, className = "secondary") {
+function makeButton(label, action, className = "btn btn-small btn-ghost") {
     const button = document.createElement("button");
     button.type = "button";
     button.className = className;
@@ -404,19 +579,19 @@ async function loadRecurringItems() {
         const items = await request("/api/recurring-items");
         recurringList.replaceChildren();
         if (items.length === 0) {
-            const empty = document.createElement("li");
-            empty.textContent = "Noch keine wiederkehrenden Positionen angelegt.";
-            recurringList.append(empty);
+            recurringList.append(emptyItem("Noch keine wiederkehrenden Positionen angelegt."));
             return;
         }
 
         items.forEach((item) => {
-            const row = document.createElement("li");
-            const label = document.createElement("span");
-            label.textContent = `${item.description} · ${item.category} · ${currency.format(item.amount)} · ${typeLabel(item.type)} · nächste Fälligkeit ${item.nextOccurrenceDate} · ${item.active ? "aktiv" : "pausiert"}`;
-            row.append(label);
-            row.append(makeButton("Bearbeiten", () => editRecurringItem(item)));
-            row.append(makeButton(item.active ? "Pausieren" : "Fortsetzen", async () => {
+            const row = el("li");
+            const main = itemMain(item.description, `${item.category} · ${typeLabel(item.type)} · nächste Fälligkeit ${formatDate(item.nextOccurrenceDate)}`);
+            main.querySelector(".item-title").append(" ", el("span", `tag${item.active ? "" : " paused"}`, item.active ? "aktiv" : "pausiert"));
+            row.append(main, amountElement(item.amount, item.type));
+            const actions = el("div", "item-actions");
+            row.append(actions);
+            actions.append(makeButton("Bearbeiten", () => editRecurringItem(item)));
+            actions.append(makeButton(item.active ? "Pausieren" : "Fortsetzen", async () => {
                 try {
                     await request(`/api/recurring-items/${item.id}/active?value=${!item.active}`, { method: "PATCH" });
                     await Promise.all([loadRecurringItems(), loadOverview()]);
@@ -424,7 +599,7 @@ async function loadRecurringItems() {
                     showMessage(recurringMessage, error.message, true);
                 }
             }));
-            row.append(makeButton("Löschen", async () => {
+            actions.append(makeButton("Löschen", async () => {
                 if (!window.confirm(`Möchtest du „${item.description}“ wirklich löschen?`)) return;
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
@@ -433,7 +608,7 @@ async function loadRecurringItems() {
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }
-            }));
+            }, "btn btn-small btn-danger"));
             recurringList.append(row);
         });
     } catch (error) {
@@ -493,26 +668,40 @@ function resetSavingsForm() {
 }
 
 function renderSavingsGoal(goal) {
-    const row = document.createElement("li");
-    const label = document.createElement("span");
+    const card = el("li", "goal-card");
+    const head = el("div", "goal-head");
+    const title = el("div");
+    title.append(el("h3", "", goal.name), el("p", "hint", goal.reached ? "Ziel erreicht!" : `Ziel bis ${formatDate(goal.targetDate)}`));
+    head.append(progressRing(goal.progressPercent, goal.reached), title);
+
+    const amounts = el("p", "goal-amounts");
+    amounts.append(el("strong", "", currency.format(goal.savedAmount)), `von ${currency.format(goal.targetAmount)} gespart (${goal.progressPercent} %)`);
+
+    // Native progress element stays for screen readers; the ring is decorative.
     const progress = document.createElement("progress");
-    label.textContent = `${goal.name}: ${currency.format(goal.savedAmount)} von ${currency.format(goal.targetAmount)} gespart (${goal.progressPercent} %) · Ziel bis ${goal.targetDate} · `
-        + (goal.reached ? "Ziel erreicht!" : `nötig pro Monat: ${currency.format(goal.monthlyAmountNeeded)}`);
-    progress.className = "goal-progress";
+    progress.className = "visually-hidden";
     progress.max = 100;
     progress.value = goal.progressPercent;
     progress.setAttribute("aria-label", `Fortschritt ${goal.name}`);
 
+    const facts = el("dl", "goal-facts");
+    const addFact = (label, value) => {
+        const group = el("div");
+        group.append(el("dt", "", label), el("dd", "", value));
+        facts.append(group);
+    };
+    addFact("Nötig pro Monat", goal.reached ? "–" : currency.format(goal.monthlyAmountNeeded));
+    addFact("Zieldatum", formatDate(goal.targetDate));
+
+    const contributionRow = el("div", "contribution");
     const contribution = document.createElement("input");
     contribution.type = "number";
     contribution.min = "0.01";
     contribution.step = "0.01";
     contribution.className = "contribution-input";
-    contribution.placeholder = "Betrag";
+    contribution.placeholder = "Betrag in €";
     contribution.setAttribute("aria-label", `Einzahlung für ${goal.name} in Euro`);
-
-    row.append(label, progress, contribution);
-    row.append(makeButton("Einzahlung erfassen", async () => {
+    contributionRow.append(contribution, makeButton("Einzahlen", async () => {
         if (!contribution.reportValidity() || !contribution.value) {
             showMessage(savingsMessage, "Bitte gib einen Betrag für die Einzahlung ein.", true);
             return;
@@ -528,9 +717,11 @@ function renderSavingsGoal(goal) {
         } catch (error) {
             showMessage(savingsMessage, Object.values(error.fieldErrors)[0] ?? error.message, true);
         }
-    }));
-    row.append(makeButton("Bearbeiten", () => editSavingsGoal(goal)));
-    row.append(makeButton("Löschen", async () => {
+    }, "btn btn-primary"));
+
+    const actions = el("div", "item-actions");
+    actions.append(makeButton("Bearbeiten", () => editSavingsGoal(goal)));
+    actions.append(makeButton("Löschen", async () => {
         if (!window.confirm(`Möchtest du das Sparziel „${goal.name}“ wirklich löschen?`)) return;
         try {
             await request(`/api/savings-goals/${goal.id}`, { method: "DELETE" });
@@ -539,18 +730,38 @@ function renderSavingsGoal(goal) {
         } catch (error) {
             showMessage(savingsMessage, error.message, true);
         }
-    }));
-    return row;
+    }, "btn btn-small btn-danger"));
+
+    card.append(head, amounts, progress, facts, contributionRow, actions);
+    return card;
+}
+
+// Compact list with small rings on the overview page.
+function renderGoalSummary(goals) {
+    goalSummary.replaceChildren();
+    if (goals.length === 0) {
+        goalSummary.append(el("p", "hint", "Noch kein Sparziel angelegt."));
+        return;
+    }
+    goals.forEach((goal) => {
+        const item = el("div", "goal-summary-item");
+        const text = el("div", "item-main");
+        text.append(
+            el("div", "item-title", goal.name),
+            el("div", "item-meta", `${currency.format(goal.savedAmount)} von ${currency.format(goal.targetAmount)}`)
+        );
+        item.append(progressRing(goal.progressPercent, goal.reached, true), text);
+        goalSummary.append(item);
+    });
 }
 
 async function loadSavingsGoals() {
     try {
         const goals = await request("/api/savings-goals");
         savingsList.replaceChildren();
+        renderGoalSummary(goals);
         if (goals.length === 0) {
-            const empty = document.createElement("li");
-            empty.textContent = "Noch kein Sparziel angelegt.";
-            savingsList.append(empty);
+            savingsList.append(el("li", "goal-card empty", "Noch kein Sparziel angelegt. Lege dein erstes Ziel mit dem Formular an."));
             return;
         }
         goals.forEach((goal) => savingsList.append(renderSavingsGoal(goal)));
