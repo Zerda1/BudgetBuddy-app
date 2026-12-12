@@ -4,134 +4,243 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Verwalte wiederkehrende Einnahmen und Ausgaben mit BudgetBuddy.">
-    <title>BudgetBuddy – Monatsübersicht</title>
+    <title>BudgetBuddy – Übersicht</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@300;400;500;700&display=swap">
+    <link rel="stylesheet" href="/tokens.css">
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
 </head>
 <body>
-<main class="layout">
-    <header class="page-header">
-        <p class="eyebrow">BudgetBuddy · Dein Finanzüberblick</p>
-        <h1>Dein Budget auf einen Blick</h1>
-        <p class="intro">Verwalte deinen Startsaldo, plane regelmäßige Einnahmen und Ausgaben und behalte deine Sparziele im Blick.</p>
-    </header>
+<a class="skip-link" href="#content">Zum Inhalt springen</a>
+<div class="app">
+    <aside class="sidebar">
+        <p class="brand"><span class="brand-mark" aria-hidden="true">B</span>BudgetBuddy</p>
+        <nav aria-label="Bereiche">
+            <ul class="nav-list">
+                <li><a class="nav-link" href="#uebersicht" data-view="uebersicht">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z"/></svg>Übersicht</a></li>
+                <li><a class="nav-link" href="#buchungen" data-view="buchungen">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Buchungen</a></li>
+                <li><a class="nav-link" href="#wiederkehrend" data-view="wiederkehrend">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>Wiederkehrend</a></li>
+                <li><a class="nav-link" href="#sparziele" data-view="sparziele">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Sparziele</a></li>
+            </ul>
+        </nav>
+        <p class="sidebar-note">Alle Werte sind Schätzungen auf Basis deiner Angaben – kein Live-Kontostand deiner Bank.</p>
+    </aside>
 
-    <section class="card" aria-labelledby="balance-heading">
-        <h2 id="balance-heading">Startsaldo</h2>
-        <form id="opening-balance-form" class="form-grid">
-            <label for="opening-amount">Betrag in Euro</label>
-            <input id="opening-amount" name="amount" type="number" step="0.01" required>
-            <label for="opening-date">Gültig ab</label>
-            <input id="opening-date" name="effectiveDate" type="date" required>
-            <button type="submit">Startsaldo speichern</button>
-        </form>
-        <p id="opening-message" class="message" role="status" aria-live="polite"></p>
-        <p class="disclaimer">Der Kontostand ist eine Schätzung auf Basis deiner Angaben – kein Live-Kontostand deiner Bank.</p>
-    </section>
-
-    <section class="card" aria-labelledby="overview-heading">
-        <div class="section-heading">
-            <h2 id="overview-heading">Monatsübersicht</h2>
-            <label for="overview-month">Monat
+    <main id="content" class="main" tabindex="-1">
+        <header class="topbar">
+            <div>
+                <p class="eyebrow" id="page-eyebrow">Dein Finanzüberblick</p>
+                <h1 id="page-title">Übersicht</h1>
+            </div>
+            <label class="month-picker" for="overview-month">
+                <span>Monat</span>
                 <input id="overview-month" type="month">
             </label>
-        </div>
-        <p id="overview-message" class="message" role="status" aria-live="polite"></p>
-        <dl id="overview-values" class="summary-grid" aria-live="polite"></dl>
-        <p class="disclaimer">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats. Der geschätzte Kontostand gilt für das Ende des ausgewählten Monats.</p>
-        <p id="savings-status" class="message" role="status" aria-live="polite" hidden></p>
-        <h3>Geplante Fälligkeiten</h3>
-        <ul id="planned-list" class="item-list"></ul>
-        <div id="overdue-section" hidden>
-            <h3>Überfällig aus früheren Monaten</h3>
-            <p class="disclaimer">Diese Fälligkeiten liegen vor dem ausgewählten Monat und sind noch offen. Sie zählen nicht zu „Geplant verbleibend“.</p>
-            <ul id="overdue-list" class="item-list"></ul>
-        </div>
-    </section>
+        </header>
 
-    <section class="card" aria-labelledby="transaction-heading">
-        <h2 id="transaction-heading">Einmalige Einnahmen und Ausgaben</h2>
-        <form id="transaction-form" class="form-grid" novalidate>
-            <input id="transaction-id" type="hidden">
-            <label for="transaction-type">Art</label>
-            <select id="transaction-type" name="type" required>
-                <option value="EXPENSE">Ausgabe</option>
-                <option value="INCOME">Einnahme</option>
-            </select>
-            <label for="transaction-amount">Betrag in Euro</label>
-            <input id="transaction-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="transaction-amount-error">
-            <p id="transaction-amount-error" class="field-error" hidden></p>
-            <label for="transaction-category">Kategorie</label>
-            <select id="transaction-category" name="category" aria-describedby="transaction-category-error"></select>
-            <p id="transaction-category-error" class="field-error" hidden></p>
-            <label for="transaction-date">Datum</label>
-            <input id="transaction-date" name="transactionDate" type="date" required aria-describedby="transaction-transactionDate-error">
-            <p id="transaction-transactionDate-error" class="field-error" hidden></p>
-            <label for="transaction-description">Beschreibung (optional)</label>
-            <input id="transaction-description" name="description" maxlength="160" aria-describedby="transaction-description-error">
-            <p id="transaction-description-error" class="field-error" hidden></p>
-            <div class="button-row">
-                <button id="transaction-submit" type="submit">Buchung speichern</button>
-                <button id="transaction-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
-            </div>
-        </form>
-        <p id="transaction-message" class="message" role="status" aria-live="polite"></p>
-        <h3>Buchungen im ausgewählten Monat</h3>
-        <ul id="transaction-list" class="item-list"></ul>
-    </section>
+        <!-- Übersicht -->
+        <section id="view-uebersicht" class="view" data-title="Übersicht" data-eyebrow="Dein Finanzüberblick" aria-labelledby="overview-heading">
+            <h2 id="overview-heading" class="visually-hidden">Monatsübersicht</h2>
+            <p id="overview-message" class="message" role="status" aria-live="polite"></p>
 
-    <section class="card" aria-labelledby="recurring-heading">
-        <h2 id="recurring-heading">Wiederkehrende Einnahmen und Fixkosten</h2>
-        <form id="recurring-form" class="form-grid" novalidate>
-            <input id="recurring-id" type="hidden">
-            <label for="recurring-description">Beschreibung</label>
-            <input id="recurring-description" name="description" maxlength="160" required aria-describedby="recurring-description-error">
-            <p id="recurring-description-error" class="field-error" hidden></p>
-            <label for="recurring-amount">Betrag in Euro</label>
-            <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="recurring-amount-error">
-            <p id="recurring-amount-error" class="field-error" hidden></p>
-            <label for="recurring-category">Kategorie</label>
-            <input id="recurring-category" name="category" maxlength="80" required aria-describedby="recurring-category-error">
-            <p id="recurring-category-error" class="field-error" hidden></p>
-            <label for="recurring-type">Art</label>
-            <select id="recurring-type" name="type" required>
-                <option value="EXPENSE">Fixkosten / Ausgabe</option>
-                <option value="INCOME">Einnahme</option>
-            </select>
-            <label for="recurring-date">Nächste Fälligkeit</label>
-            <input id="recurring-date" name="nextOccurrenceDate" type="date" required aria-describedby="recurring-nextOccurrenceDate-error">
-            <p id="recurring-nextOccurrenceDate-error" class="field-error" hidden></p>
-            <div class="button-row">
-                <button id="recurring-submit" type="submit">Monatliche Position anlegen</button>
-                <button id="recurring-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
+            <div class="hero">
+                <div>
+                    <p class="hero-label">Geschätzter Kontostand am Monatsende</p>
+                    <p id="balance-value" class="hero-value" aria-live="polite">–</p>
+                    <p id="balance-note" class="hero-note"></p>
+                </div>
+                <dl id="overview-values" class="hero-stats"></dl>
             </div>
-        </form>
-        <p id="recurring-message" class="message" role="status" aria-live="polite"></p>
-        <ul id="recurring-list" class="item-list"></ul>
-    </section>
 
-    <section class="card" aria-labelledby="savings-heading">
-        <h2 id="savings-heading">Sparziele</h2>
-        <form id="savings-form" class="form-grid" novalidate>
-            <input id="savings-id" type="hidden">
-            <label for="savings-name">Name</label>
-            <input id="savings-name" name="name" maxlength="80" required aria-describedby="savings-name-error">
-            <p id="savings-name-error" class="field-error" hidden></p>
-            <label for="savings-amount">Zielbetrag in Euro</label>
-            <input id="savings-amount" name="targetAmount" type="number" min="0.01" step="0.01" required aria-describedby="savings-targetAmount-error">
-            <p id="savings-targetAmount-error" class="field-error" hidden></p>
-            <label for="savings-date">Zieldatum</label>
-            <input id="savings-date" name="targetDate" type="date" required aria-describedby="savings-targetDate-error">
-            <p id="savings-targetDate-error" class="field-error" hidden></p>
-            <div class="button-row">
-                <button id="savings-submit" type="submit">Sparziel anlegen</button>
-                <button id="savings-cancel" class="secondary" type="button" hidden>Bearbeitung abbrechen</button>
+            <p id="savings-status" class="message" role="status" aria-live="polite" hidden></p>
+
+            <div class="grid grid-2">
+                <article class="card">
+                    <h3>Einnahmen und Ausgaben</h3>
+                    <p class="card-meta">Abgeschlossen und noch geplant im ausgewählten Monat</p>
+                    <div id="flow-chart" class="chart"></div>
+                </article>
+                <article class="card">
+                    <h3>Ausgaben nach Kategorie</h3>
+                    <p class="card-meta">Einmalige Ausgaben im ausgewählten Monat</p>
+                    <div id="category-chart" class="chart"></div>
+                </article>
             </div>
-        </form>
-        <p id="savings-message" class="message" role="status" aria-live="polite"></p>
-        <p class="disclaimer">Die monatliche Sparrate verteilt den noch fehlenden Betrag auf die Monate bis zum Zielmonat.</p>
-        <ul id="savings-list" class="item-list"></ul>
-    </section>
-</main>
+
+            <div class="grid grid-2-1">
+                <article class="card">
+                    <h3>Geplante Fälligkeiten</h3>
+                    <ul id="planned-list" class="item-list"></ul>
+                    <div id="overdue-section" class="overdue" hidden>
+                        <h4>Überfällig aus früheren Monaten</h4>
+                        <p class="hint">Diese Fälligkeiten liegen vor dem ausgewählten Monat und sind noch offen. Sie zählen nicht zu „Geplant verbleibend“.</p>
+                        <ul id="overdue-list" class="item-list"></ul>
+                    </div>
+                </article>
+                <div class="stack">
+                    <article class="card">
+                        <h3>Sparziele</h3>
+                        <div id="goal-summary" class="goal-summary"></div>
+                        <a class="text-link" href="#sparziele">Alle Sparziele ansehen</a>
+                    </article>
+                    <article class="card" aria-labelledby="balance-heading">
+                        <h3 id="balance-heading">Startsaldo</h3>
+                        <form id="opening-balance-form" class="form">
+                            <div class="field-row">
+                                <div class="field">
+                                    <label for="opening-amount">Betrag in Euro</label>
+                                    <input id="opening-amount" name="amount" type="number" step="0.01" required>
+                                </div>
+                                <div class="field">
+                                    <label for="opening-date">Gültig ab</label>
+                                    <input id="opening-date" name="effectiveDate" type="date" required>
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" type="submit">Startsaldo speichern</button>
+                        </form>
+                        <p id="opening-message" class="message" role="status" aria-live="polite"></p>
+                    </article>
+                </div>
+            </div>
+            <p class="hint">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats. Der geschätzte Kontostand gilt für das Ende des ausgewählten Monats.</p>
+        </section>
+
+        <!-- Buchungen -->
+        <section id="view-buchungen" class="view" data-title="Buchungen" data-eyebrow="Einmalige Einnahmen und Ausgaben" aria-labelledby="transaction-heading" hidden>
+            <div class="grid grid-form">
+                <article class="card">
+                    <h2 id="transaction-heading" class="card-title">Buchung erfassen</h2>
+                    <form id="transaction-form" class="form" novalidate>
+                        <input id="transaction-id" type="hidden">
+                        <div class="field">
+                            <label for="transaction-type">Art</label>
+                            <select id="transaction-type" name="type" required>
+                                <option value="EXPENSE">Ausgabe</option>
+                                <option value="INCOME">Einnahme</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="transaction-amount">Betrag in Euro</label>
+                            <input id="transaction-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="transaction-amount-error">
+                            <p id="transaction-amount-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="transaction-category">Kategorie</label>
+                            <select id="transaction-category" name="category" aria-describedby="transaction-category-error"></select>
+                            <p id="transaction-category-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="transaction-date">Datum</label>
+                            <input id="transaction-date" name="transactionDate" type="date" required aria-describedby="transaction-transactionDate-error">
+                            <p id="transaction-transactionDate-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="transaction-description">Beschreibung (optional)</label>
+                            <input id="transaction-description" name="description" maxlength="160" aria-describedby="transaction-description-error">
+                            <p id="transaction-description-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="button-row">
+                            <button id="transaction-submit" class="btn btn-accent" type="submit">Buchung speichern</button>
+                            <button id="transaction-cancel" class="btn btn-outline" type="button" hidden>Bearbeitung abbrechen</button>
+                        </div>
+                    </form>
+                    <p id="transaction-message" class="message" role="status" aria-live="polite"></p>
+                </article>
+                <article class="card">
+                    <h3>Buchungen im ausgewählten Monat</h3>
+                    <ul id="transaction-list" class="item-list"></ul>
+                </article>
+            </div>
+        </section>
+
+        <!-- Wiederkehrend -->
+        <section id="view-wiederkehrend" class="view" data-title="Wiederkehrend" data-eyebrow="Monatliche Einnahmen und Fixkosten" aria-labelledby="recurring-heading" hidden>
+            <div class="grid grid-form">
+                <article class="card">
+                    <h2 id="recurring-heading" class="card-title">Position anlegen</h2>
+                    <form id="recurring-form" class="form" novalidate>
+                        <input id="recurring-id" type="hidden">
+                        <div class="field">
+                            <label for="recurring-type">Art</label>
+                            <select id="recurring-type" name="type" required>
+                                <option value="EXPENSE">Fixkosten / Ausgabe</option>
+                                <option value="INCOME">Einnahme</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="recurring-description">Beschreibung</label>
+                            <input id="recurring-description" name="description" maxlength="160" required aria-describedby="recurring-description-error">
+                            <p id="recurring-description-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="recurring-amount">Betrag in Euro</label>
+                            <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="recurring-amount-error">
+                            <p id="recurring-amount-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="recurring-category">Kategorie</label>
+                            <input id="recurring-category" name="category" maxlength="80" required aria-describedby="recurring-category-error">
+                            <p id="recurring-category-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="recurring-date">Nächste Fälligkeit</label>
+                            <input id="recurring-date" name="nextOccurrenceDate" type="date" required aria-describedby="recurring-nextOccurrenceDate-error">
+                            <p id="recurring-nextOccurrenceDate-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="button-row">
+                            <button id="recurring-submit" class="btn btn-accent" type="submit">Monatliche Position anlegen</button>
+                            <button id="recurring-cancel" class="btn btn-outline" type="button" hidden>Bearbeitung abbrechen</button>
+                        </div>
+                    </form>
+                    <p id="recurring-message" class="message" role="status" aria-live="polite"></p>
+                </article>
+                <article class="card">
+                    <h3>Alle wiederkehrenden Positionen</h3>
+                    <ul id="recurring-list" class="item-list"></ul>
+                </article>
+            </div>
+        </section>
+
+        <!-- Sparziele -->
+        <section id="view-sparziele" class="view" data-title="Sparziele" data-eyebrow="Wofür du sparst" aria-labelledby="savings-heading" hidden>
+            <div class="grid grid-form">
+                <article class="card">
+                    <h2 id="savings-heading" class="card-title">Sparziel anlegen</h2>
+                    <form id="savings-form" class="form" novalidate>
+                        <input id="savings-id" type="hidden">
+                        <div class="field">
+                            <label for="savings-name">Name</label>
+                            <input id="savings-name" name="name" maxlength="80" required aria-describedby="savings-name-error">
+                            <p id="savings-name-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="savings-amount">Zielbetrag in Euro</label>
+                            <input id="savings-amount" name="targetAmount" type="number" min="0.01" step="0.01" required aria-describedby="savings-targetAmount-error">
+                            <p id="savings-targetAmount-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="savings-date">Zieldatum</label>
+                            <input id="savings-date" name="targetDate" type="date" required aria-describedby="savings-targetDate-error">
+                            <p id="savings-targetDate-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="button-row">
+                            <button id="savings-submit" class="btn btn-accent" type="submit">Sparziel anlegen</button>
+                            <button id="savings-cancel" class="btn btn-outline" type="button" hidden>Bearbeitung abbrechen</button>
+                        </div>
+                    </form>
+                    <p id="savings-message" class="message" role="status" aria-live="polite"></p>
+                    <p class="hint">Die monatliche Sparrate verteilt den noch fehlenden Betrag auf die Monate bis zum Zielmonat.</p>
+                </article>
+                <ul id="savings-list" class="goal-grid"></ul>
+            </div>
+        </section>
+    </main>
+</div>
 </body>
 </html>
