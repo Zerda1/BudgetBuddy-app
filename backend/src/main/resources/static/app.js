@@ -255,7 +255,8 @@ async function loadTransactions() {
             row.append(label);
             row.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
             row.append(makeButton("Löschen", async () => {
-                if (!window.confirm(`Möchtest du „${transaction.description}“ wirklich löschen?`)) return;
+                const name = transaction.description || transaction.category || "diese Buchung";
+                if (!window.confirm(`Möchtest du „${name}“ wirklich löschen?`)) return;
                 try {
                     await request(`/api/transactions/${transaction.id}`, { method: "DELETE" });
                     showMessage(transactionMessage, "Buchung gelöscht.");
