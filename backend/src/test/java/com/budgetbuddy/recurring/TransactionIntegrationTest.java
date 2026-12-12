@@ -1,0 +1,163 @@
+package com.budgetbuddy.recurring;
+
+import com.budgetbuddy.BudgetBuddyApplication;
+import com.budgetbuddy.openingbalance.OpeningBalanceRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(
+        classes = BudgetBuddyApplication.class,
+        properties = {
+                "spring.datasource.url=jdbc:h2:mem:transactions;DB_CLOSE_DELAY=-1",
+                "spring.datasource.driver-class-name=org.h2.Driver",
+                "spring.datasource.username=sa",
+                "spring.datasource.password=",
+                "spring.jpa.hibernate.ddl-auto=create-drop"
+        }
+)
+@AutoConfigureMockMvc
+class TransactionIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private CompletedTransactionRepository transactions;
+
+    @Autowired
+    private RecurringItemRepository recurringItems;
+
+    @Autowired
+    private OpeningBalanceRepository openingBalances;
+
+    @BeforeEach
+    void clearData() {
+        transactions.deleteAll();
+        recurringItems.deleteAll();
+        openingBalances.deleteAll();
+    }
+
+    @Test
+    void oneTimeTransactionsCanBeCreatedListedUpdatedAndDeleted() throws Exception {
+        String transactionId = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/transactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"description":"Supermarkt","amount":42.50,"category":"Lebensmittel","type":"EXPENSE","transactionDate":"2026-11-12"}
+                                        """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.description", is("Supermarkt")))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id"
+        ).toString();
+
+        mockMvc.perform(get("/api/transactions").param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].amount", is(42.50)));
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        mockMvc.perform(put("/api/transactions/" + transactionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Einkauf","amount":45.00,"category":"Lebensmittel","type":"EXPENSE","transactionDate":"2026-11-13"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description", is("Einkauf")))
+                .andExpect(jsonPath("$.amount", is(45.00)));
+
+        mockMvc.perform(delete("/api/transactions/" + transactionId))
+                .andExpect(status().isNoContent());
+        assertTrue(transactions.findAll().isEmpty());
+    }
+
+    @Test
+    void oneTimeIncomeAndExpenseAreIncludedInMonthlyOverviewAndBalance() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":100.00,"effectiveDate":"2026-11-01"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Gehalt","amount":500.00,"category":"Einkommen","type":"INCOME","transactionDate":"2026-11-05"}
+                                """))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Einkauf","amount":75.00,"category":"Lebensmittel","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedIncome", is(500.00)))
+                .andExpect(jsonPath("$.completedExpenses", is(75.00)))
+                .andExpect(jsonPath("$.completedNet", is(425.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(525.00)));
+    }
+
+    @Test
+    void rejectsNonPositiveTransactionsWithoutSaving() throws Exception {
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Ungültige Ausgabe","amount":0,"category":"Sonstiges","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(transactions.findAll().isEmpty());
+    }
+
+    @Test
+    void recurringOccurrencesCannotBeDeletedAsOneTimeTransactions() throws Exception {
+        String recurringId = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/recurring-items")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"description":"Miete","amount":30.00,"category":"Wohnen","type":"EXPENSE","nextOccurrenceDate":"2026-11-15"}
+                                        """))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id"
+        ).toString();
+        String transactionId = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post(
+                                "/api/recurring-items/" + recurringId + "/occurrences/2026-11-15/complete"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id"
+        ).toString();
+
+        mockMvc.perform(delete("/api/transactions/" + transactionId))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedExpenses", is(30.00)));
+    }
+}
