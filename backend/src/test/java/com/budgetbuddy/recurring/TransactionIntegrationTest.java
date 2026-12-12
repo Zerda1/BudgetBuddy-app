@@ -328,5 +328,47 @@ class TransactionIntegrationTest {
         assertTrue(transactions.findAll().isEmpty());
     }
 
+    @Test
+    void deletingMissingEntryReturnsNotFound() throws Exception {
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":10,"category":"Wohnen","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isOk());
 
+        mockMvc.perform(delete("/api/transactions/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail", is("Buchung nicht gefunden.")));
+
+        assertEquals(1, transactions.count());
+    }
+
+    @Test
+    void deletingEntryUpdatesOverviewAndBalance() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":100.00,"effectiveDate":"2026-11-01"}
+                                """))
+                .andExpect(status().isOk());
+        String id = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/transactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"amount":30,"category":"Abos","type":"EXPENSE","transactionDate":"2026-11-05"}
+                                        """))
+                        .andReturn().getResponse().getContentAsString(),
+                "$.id"
+        ).toString();
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(jsonPath("$.estimatedBalance", is(70.00)));
+
+        mockMvc.perform(delete("/api/transactions/" + id))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(jsonPath("$.completedExpenses", is(0)))
+                .andExpect(jsonPath("$.estimatedBalance", is(100.00)));
+    }
 }
