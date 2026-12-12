@@ -257,8 +257,76 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.income[0]", is("Gehalt")));
     }
 
+    @Test
+    void editingUsesSameValidationAndLeavesEntryUnchangedOnError() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/transactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"description":"Kino","amount":12.00,"category":"Freizeit","type":"EXPENSE","transactionDate":"2026-11-08"}
+                                        """))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString(),
+                "$.id"
+        ).toString();
 
+        mockMvc.perform(put("/api/transactions/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Kino","amount":0,"category":"Freizeit","type":"EXPENSE","transactionDate":"2026-11-08"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").isString());
+        mockMvc.perform(put("/api/transactions/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Kino","amount":15,"type":"EXPENSE","transactionDate":"2026-11-08"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.category").isString());
 
+        CompletedTransaction unchanged = transactions.findAll().get(0);
+        assertEquals(0, new BigDecimal("12.00").compareTo(unchanged.getAmount()));
+        assertEquals("Freizeit", unchanged.getCategory());
+    }
+
+    @Test
+    void editingMovesEntryToNewMonthInOverview() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/transactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"description":"Ticket","amount":40,"category":"Mobilität","type":"EXPENSE","transactionDate":"2026-10-30"}
+                                        """))
+                        .andReturn().getResponse().getContentAsString(),
+                "$.id"
+        ).toString();
+
+        mockMvc.perform(put("/api/transactions/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Ticket","amount":45,"category":"Mobilität","type":"EXPENSE","transactionDate":"2026-11-02"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-10"))
+                .andExpect(jsonPath("$.completedExpenses", is(0)));
+        mockMvc.perform(get("/api/overview").param("month", "2026-11"))
+                .andExpect(jsonPath("$.completedExpenses", is(45.00)));
+    }
+
+    @Test
+    void editingMissingEntryReturnsNotFound() throws Exception {
+        mockMvc.perform(put("/api/transactions/999999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":10,"category":"Wohnen","type":"EXPENSE","transactionDate":"2026-11-10"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail", is("Buchung nicht gefunden.")));
+
+        assertTrue(transactions.findAll().isEmpty());
+    }
 
 
 }

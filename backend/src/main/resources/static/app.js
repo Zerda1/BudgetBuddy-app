@@ -209,11 +209,14 @@ async function loadCategories() {
 transactionType.addEventListener("change", fillCategoryOptions);
 
 function editTransaction(transaction) {
+    clearFieldErrors(transactionForm);
     transactionId.value = transaction.id;
     document.querySelector("#transaction-description").value = transaction.description;
     document.querySelector("#transaction-amount").value = transaction.amount;
-    document.querySelector("#transaction-category").value = transaction.category;
-    document.querySelector("#transaction-type").value = transaction.type;
+    // Set the type first so that the matching category list is shown.
+    transactionType.value = transaction.type;
+    fillCategoryOptions();
+    transactionCategory.value = transaction.category;
     document.querySelector("#transaction-date").value = transaction.transactionDate;
     transactionSubmit.textContent = "Änderungen speichern";
     transactionCancel.hidden = false;
