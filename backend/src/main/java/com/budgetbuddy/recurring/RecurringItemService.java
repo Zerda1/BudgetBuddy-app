@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -77,13 +78,18 @@ public class RecurringItemService {
                 .orElseGet(() -> completeNewOccurrence(id, occurrenceDate));
     }
 
+    /**
+     * Returns every open occurrence of every active item that falls before
+     * {@code toExclusive}, starting at each item's next occurrence date.
+     * Callers decide which of them are planned for a month and which are overdue.
+     */
     @Transactional(readOnly = true)
-    public List<RecurringItem> findPlannedBetween(LocalDate fromInclusive, LocalDate toExclusive) {
-        return recurringItems
-                .findByActiveTrueAndNextOccurrenceDateGreaterThanEqualAndNextOccurrenceDateLessThan(
-                        fromInclusive,
-                        toExclusive
-                );
+    public List<RecurringOccurrence> findOpenOccurrencesBefore(LocalDate toExclusive) {
+        return recurringItems.findByActiveTrueAndNextOccurrenceDateLessThan(toExclusive).stream()
+                .flatMap(item -> item.occurrencesBefore(toExclusive).stream()
+                        .map(date -> new RecurringOccurrence(item, date)))
+                .sorted(Comparator.comparing(RecurringOccurrence::date))
+                .toList();
     }
 
     private CompletedTransactionResponse completeNewOccurrence(Long id, LocalDate occurrenceDate) {

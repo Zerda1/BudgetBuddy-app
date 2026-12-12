@@ -38,9 +38,14 @@
         </div>
         <p id="overview-message" class="message" role="status" aria-live="polite"></p>
         <dl id="overview-values" class="summary-grid" aria-live="polite"></dl>
-        <p class="disclaimer">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats.</p>
+        <p class="disclaimer">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben des ausgewählten Monats. Der geschätzte Kontostand gilt für das Ende des ausgewählten Monats.</p>
         <h3>Geplante Fälligkeiten</h3>
         <ul id="planned-list" class="item-list"></ul>
+        <div id="overdue-section" hidden>
+            <h3>Überfällig aus früheren Monaten</h3>
+            <p class="disclaimer">Diese Fälligkeiten liegen vor dem ausgewählten Monat und sind noch offen. Sie zählen nicht zu „Geplant verbleibend“.</p>
+            <ul id="overdue-list" class="item-list"></ul>
+        </div>
     </section>
 
     <section class="card" aria-labelledby="transaction-heading">

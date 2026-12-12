@@ -12,10 +12,7 @@ import java.util.Optional;
 
 public interface RecurringItemRepository extends JpaRepository<RecurringItem, Long> {
 
-    List<RecurringItem> findByActiveTrueAndNextOccurrenceDateGreaterThanEqualAndNextOccurrenceDateLessThan(
-            LocalDate fromInclusive,
-            LocalDate toExclusive
-    );
+    List<RecurringItem> findByActiveTrueAndNextOccurrenceDateLessThan(LocalDate toExclusive);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select item from RecurringItem item where item.id = :id")
