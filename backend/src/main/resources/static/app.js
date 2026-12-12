@@ -20,6 +20,8 @@ const transactionSubmit = document.querySelector("#transaction-submit");
 const transactionCancel = document.querySelector("#transaction-cancel");
 const transactionType = document.querySelector("#transaction-type");
 const transactionCategory = document.querySelector("#transaction-category");
+const recurringType = document.querySelector("#recurring-type");
+const recurringCategory = document.querySelector("#recurring-category");
 const overdueSection = document.querySelector("#overdue-section");
 const overdueList = document.querySelector("#overdue-list");
 const savingsStatus = document.querySelector("#savings-status");
@@ -418,34 +420,40 @@ async function loadOverview() {
     }
 }
 
+// Fills a category dropdown with the fixed list for the given type.
+// One-time income may have no category; recurring items always need one.
+// A saved value that is not in the list (older entries) is kept as an option.
+function fillCategorySelect(select, type, optional, value = "") {
+    const isIncome = type === "INCOME";
+    const options = isIncome ? categories.income : categories.expense;
+    select.replaceChildren(new Option(optional ? "Keine Kategorie" : "Bitte wählen", ""));
+    options.forEach((name) => select.append(new Option(name, name)));
+    if (value && !options.includes(value)) select.append(new Option(value, value));
+    select.value = value;
+    select.required = !optional;
+}
+
 // Expenses need a category from the fixed list; income may have none.
 function fillCategoryOptions() {
-    const isIncome = transactionType.value === "INCOME";
-    const options = isIncome ? categories.income : categories.expense;
-    transactionCategory.replaceChildren();
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = isIncome ? "Keine Kategorie" : "Bitte wählen";
-    transactionCategory.append(placeholder);
-    options.forEach((name) => {
-        const option = document.createElement("option");
-        option.value = name;
-        option.textContent = name;
-        transactionCategory.append(option);
-    });
-    transactionCategory.required = !isIncome;
+    fillCategorySelect(transactionCategory, transactionType.value, transactionType.value === "INCOME");
+}
+
+function fillRecurringCategoryOptions(value = "") {
+    fillCategorySelect(recurringCategory, recurringType.value, false, value);
 }
 
 async function loadCategories() {
     try {
         categories = await request("/api/transactions/categories");
         fillCategoryOptions();
+        fillRecurringCategoryOptions();
     } catch (error) {
         showMessage(transactionMessage, error.message, true);
     }
 }
 
 transactionType.addEventListener("change", fillCategoryOptions);
+recurringType.addEventListener("change", () => fillRecurringCategoryOptions());
 
 function editTransaction(transaction) {
     clearFieldErrors(transactionForm);
@@ -454,8 +462,7 @@ function editTransaction(transaction) {
     document.querySelector("#transaction-amount").value = transaction.amount;
     // Set the type first so that the matching category list is shown.
     transactionType.value = transaction.type;
-    fillCategoryOptions();
-    transactionCategory.value = transaction.category;
+    fillCategorySelect(transactionCategory, transaction.type, transaction.type === "INCOME", transaction.category || "");
     document.querySelector("#transaction-date").value = transaction.transactionDate;
     transactionSubmit.textContent = "Änderungen speichern";
     transactionCancel.hidden = false;
@@ -560,8 +567,9 @@ function editRecurringItem(item) {
     recurringId.value = item.id;
     document.querySelector("#recurring-description").value = item.description;
     document.querySelector("#recurring-amount").value = item.amount;
-    document.querySelector("#recurring-category").value = item.category;
-    document.querySelector("#recurring-type").value = item.type;
+    // Set the type first so that the matching category list is shown.
+    recurringType.value = item.type;
+    fillRecurringCategoryOptions(item.category);
     document.querySelector("#recurring-date").value = item.nextOccurrenceDate;
     recurringSubmit.textContent = "Änderungen speichern";
     recurringCancel.hidden = false;
@@ -572,6 +580,7 @@ function resetRecurringForm() {
     recurringForm.reset();
     clearFieldErrors(recurringForm);
     recurringId.value = "";
+    fillRecurringCategoryOptions();
     document.querySelector("#recurring-date").value = localDate;
     recurringSubmit.textContent = "Monatliche Position anlegen";
     recurringCancel.hidden = true;
@@ -627,8 +636,8 @@ recurringForm.addEventListener("submit", async (event) => {
     const payload = {
         description: document.querySelector("#recurring-description").value,
         amount: document.querySelector("#recurring-amount").value,
-        category: document.querySelector("#recurring-category").value,
-        type: document.querySelector("#recurring-type").value,
+        category: recurringCategory.value,
+        type: recurringType.value,
         nextOccurrenceDate: document.querySelector("#recurring-date").value
     };
 

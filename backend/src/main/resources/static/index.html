@@ -179,24 +179,24 @@
                             </select>
                         </div>
                         <div class="field">
-                            <label for="recurring-description">Beschreibung</label>
-                            <input id="recurring-description" name="description" maxlength="160" required aria-describedby="recurring-description-error">
-                            <p id="recurring-description-error" class="field-error" hidden></p>
-                        </div>
-                        <div class="field">
                             <label for="recurring-amount">Betrag in Euro</label>
                             <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="recurring-amount-error">
                             <p id="recurring-amount-error" class="field-error" hidden></p>
                         </div>
                         <div class="field">
                             <label for="recurring-category">Kategorie</label>
-                            <input id="recurring-category" name="category" maxlength="80" required aria-describedby="recurring-category-error">
+                            <select id="recurring-category" name="category" required aria-describedby="recurring-category-error"></select>
                             <p id="recurring-category-error" class="field-error" hidden></p>
                         </div>
                         <div class="field">
                             <label for="recurring-date">Nächste Fälligkeit</label>
                             <input id="recurring-date" name="nextOccurrenceDate" type="date" required aria-describedby="recurring-nextOccurrenceDate-error">
                             <p id="recurring-nextOccurrenceDate-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="recurring-description">Beschreibung</label>
+                            <input id="recurring-description" name="description" maxlength="160" required aria-describedby="recurring-description-error">
+                            <p id="recurring-description-error" class="field-error" hidden></p>
                         </div>
                         <div class="button-row">
                             <button id="recurring-submit" class="btn btn-accent" type="submit">Monatliche Position anlegen</button>
