@@ -79,6 +79,14 @@ cd backend
 mvn verify
 ```
 
+### Windows startup script
+
+On Windows, after building the JAR with `mvn package` in `backend`, run
+`start.bat` from the repository root. It starts
+`backend/target/budgetbuddy-0.1.0-SNAPSHOT.jar` with the local H2 profile on
+port 8080 in a separate command window. Keep that window open and visit
+<http://localhost:8080> after the application has started.
+
 ## Team Members
 
 | Name | Project Role |

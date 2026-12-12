@@ -1,8 +1,8 @@
 ---
 name: User Story
 about: Create a structured user story with clear readiness and completion criteria
-title: "[MVP] "
-labels: user story
+title: ""
+labels: "type: story"
 assignees: ""
 ---
 
@@ -30,3 +30,6 @@ As a [user], I want [capability], so that [benefit].
 
 ## Notes
 <!-- Add designs, dependencies, or examples here. -->
+
+## Feature
+<!-- Name the feature and link this issue as its sub-issue. Set the priority with a label (priority: MVP / priority: later), not in the title. -->
