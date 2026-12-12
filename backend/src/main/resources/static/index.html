@@ -91,17 +91,20 @@
                     </article>
                     <article class="card" aria-labelledby="balance-heading">
                         <h3 id="balance-heading">Startsaldo</h3>
-                        <form id="opening-balance-form" class="form">
+                        <form id="opening-balance-form" class="form" novalidate>
                             <div class="field-row">
                                 <div class="field">
                                     <label for="opening-amount">Betrag in Euro</label>
-                                    <input id="opening-amount" name="amount" type="number" step="0.01" required>
+                                    <input id="opening-amount" name="amount" type="number" step="0.01" required aria-describedby="opening-amount-error">
+                                    <p id="opening-amount-error" class="field-error" hidden></p>
                                 </div>
                                 <div class="field">
                                     <label for="opening-date">Gültig ab</label>
-                                    <input id="opening-date" name="effectiveDate" type="date" required>
+                                    <input id="opening-date" name="effectiveDate" type="date" required aria-describedby="opening-effectiveDate-error">
+                                    <p id="opening-effectiveDate-error" class="field-error" hidden></p>
                                 </div>
                             </div>
+                            <p class="hint">Auch 0 oder ein negativer Betrag ist möglich.</p>
                             <button class="btn btn-primary" type="submit">Startsaldo speichern</button>
                         </form>
                         <p id="opening-message" class="message" role="status" aria-live="polite"></p>

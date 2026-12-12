@@ -184,20 +184,23 @@ async function loadOpeningBalance() {
 
 openingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!openingForm.reportValidity()) return;
+    if (!checkForm(openingForm, "opening", openingMessage)) return;
 
     try {
         await request("/api/opening-balance", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                amount: Number(openingAmount.value),
+                // Sent as text so that large amounts keep every digit.
+                amount: openingAmount.value,
                 effectiveDate: openingDate.value
             })
         });
+        clearFieldErrors(openingForm);
         showMessage(openingMessage, "Dein Startsaldo wurde gespeichert.");
         await loadOverview();
     } catch (error) {
+        showFieldErrors(openingForm, "opening", error.fieldErrors);
         showMessage(openingMessage, error.message, true);
     }
 });
