@@ -656,3 +656,7 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
 /* Category suggestion (#7) */
 .hint.suggestion { color: var(--color-primary); }
 .hint.suggestion[hidden] { display: none; }
+
+/* Hints (#8) */
+.insight.warning .item-title::before { content: "▲ "; color: var(--color-warning); }
+.insights-list .item-meta { white-space: normal; }

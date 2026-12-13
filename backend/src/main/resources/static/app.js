@@ -643,7 +643,7 @@ async function loadTransactions() {
                 try {
                     await request(`/api/transactions/${transaction.id}`, { method: "DELETE" });
                     showMessage(transactionMessage, "Buchung gelöscht.");
-                    await Promise.all([loadTransactions(), loadOverview()]);
+                    await Promise.all([loadTransactions(), loadOverview(), loadInsights()]);
                 } catch (error) {
                     showMessage(transactionMessage, error.message, true);
                 }
@@ -678,7 +678,7 @@ transactionForm.addEventListener("submit", async (event) => {
         });
         showMessage(transactionMessage, id ? "Buchung aktualisiert." : "Buchung gespeichert.");
         resetTransactionForm();
-        await Promise.all([loadTransactions(), loadOverview()]);
+        await Promise.all([loadTransactions(), loadOverview(), loadInsights()]);
     } catch (error) {
         showFieldErrors(transactionForm, "transaction", error.fieldErrors);
         showMessage(transactionMessage, error.message, true);
@@ -742,7 +742,7 @@ async function loadRecurringItems() {
             actions.append(makeButton(item.active ? "Pausieren" : "Fortsetzen", async () => {
                 try {
                     await request(`/api/recurring-items/${item.id}/active?value=${!item.active}`, { method: "PATCH" });
-                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                    await Promise.all([loadRecurringItems(), loadOverview(), loadInsights()]);
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }
@@ -752,7 +752,7 @@ async function loadRecurringItems() {
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
                     showMessage(recurringMessage, "Wiederkehrende Position gelöscht.");
-                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                    await Promise.all([loadRecurringItems(), loadOverview(), loadInsights()]);
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }
@@ -785,7 +785,7 @@ recurringForm.addEventListener("submit", async (event) => {
         });
         showMessage(recurringMessage, id ? "Position aktualisiert." : "Monatliche Position angelegt.");
         resetRecurringForm();
-        await Promise.all([loadRecurringItems(), loadOverview()]);
+        await Promise.all([loadRecurringItems(), loadOverview(), loadInsights()]);
     } catch (error) {
         showFieldErrors(recurringForm, "recurring", error.fieldErrors);
         showMessage(recurringMessage, error.message, true);
@@ -950,7 +950,88 @@ savingsCancel.addEventListener("click", resetSavingsForm);
 overviewMonth.addEventListener("change", () => {
     loadOverview();
     loadTransactions();
+    loadInsights();
 });
+
+// ---------- Hints (#8) ----------
+// Recurring payments that are not set up yet and unusually high spending per
+// category, compared with the previous month. Each hint can be dismissed.
+
+const insightsList = document.querySelector("#insights-list");
+const insightsMessage = document.querySelector("#insights-message");
+
+function addMonths(isoDate, months) {
+    const [year, month, day] = isoDate.split("-").map(Number);
+    const lastDay = new Date(year, month - 1 + months + 1, 0).getDate();
+    const date = new Date(year, month - 1 + months, Math.min(day, lastDay));
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+async function dismissInsight(key) {
+    try {
+        await request("/api/insights/dismissals", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key })
+        });
+        await loadInsights();
+    } catch (error) {
+        showMessage(insightsMessage, error.message, true);
+    }
+}
+
+// Opens "Wiederkehrend" with the form filled from the detected payment.
+function createRecurringFromHint(hint) {
+    resetRecurringForm();
+    recurringType.value = hint.type;
+    fillRecurringCategoryOptions(hint.category || "");
+    document.querySelector("#recurring-amount").value = hint.typicalAmount;
+    document.querySelector("#recurring-description").value = hint.description;
+    document.querySelector("#recurring-date").value = addMonths(hint.lastDate, 1);
+    showMessage(recurringMessage, "Aus einem Hinweis übernommen. Prüfe die Angaben und speichere.");
+    location.hash = "#wiederkehrend";
+}
+
+async function loadInsights() {
+    if (!overviewMonth.value) return;
+    try {
+        const insights = await request(`/api/insights?month=${encodeURIComponent(overviewMonth.value)}`);
+        insightsList.replaceChildren();
+        showMessage(insightsMessage, "");
+        if (!insights.enoughData) {
+            insightsList.append(emptyItem("Noch kein Vergleich möglich: Dafür braucht BudgetBuddy Buchungen aus mindestens zwei Monaten."));
+            return;
+        }
+        insights.unusualSpending.forEach((hint) => {
+            const row = el("li", "insight warning");
+            row.append(itemMain(
+                `Mehr für ${hint.category} ausgegeben`,
+                `${currency.format(hint.currentMonth)} im ${selectedMonthLabel()}, ${hint.increasePercent} % mehr als im Vormonat (${currency.format(hint.previousMonth)}).`
+            ));
+            const actions = el("div", "item-actions");
+            actions.append(makeButton("Ausblenden", () => dismissInsight(hint.key)));
+            row.append(actions);
+            insightsList.append(row);
+        });
+        insights.recurringPayments.forEach((hint) => {
+            const row = el("li", "insight");
+            row.append(itemMain(
+                `„${hint.description}“ wiederholt sich`,
+                `${hint.occurrences}× etwa ${currency.format(hint.typicalAmount)}, ungefähr monatlich von ${formatDate(hint.firstDate)} bis ${formatDate(hint.lastDate)}. Noch nicht als wiederkehrend angelegt.`
+            ));
+            const actions = el("div", "item-actions");
+            actions.append(makeButton("Als wiederkehrend anlegen", () => createRecurringFromHint(hint), "btn btn-small btn-outline"));
+            actions.append(makeButton("Ausblenden", () => dismissInsight(hint.key)));
+            row.append(actions);
+            insightsList.append(row);
+        });
+        if (insightsList.children.length === 0) {
+            insightsList.append(emptyItem("Keine Auffälligkeiten in diesem Monat."));
+        }
+    } catch (error) {
+        showMessage(insightsMessage, error.message, true);
+    }
+}
 
 // ---------- CSV import (#14) ----------
 // Step 1 reads the file on the server, step 2 maps columns and asks the server
@@ -1212,7 +1293,7 @@ importConfirm.addEventListener("click", async () => {
         }
         resetImport();
         showMessage(importMessage, text, result.skipped.length > 0);
-        await Promise.all([loadTransactions(), loadOverview()]);
+        await Promise.all([loadTransactions(), loadOverview(), loadInsights()]);
     } catch (error) {
         showMessage(importMessage, error.message, true);
         importConfirm.disabled = false;
@@ -1230,3 +1311,4 @@ loadRecurringItems();
 loadSavingsGoals();
 loadOverview();
 loadTransactions();
+loadInsights();
