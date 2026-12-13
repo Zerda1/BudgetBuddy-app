@@ -588,7 +588,25 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
     align-items: center;
     gap: var(--space-1);
 }
+.month-controls { flex-wrap: wrap; }
 .month-controls select { width: auto; }
+.month-controls input[type="date"] { width: auto; }
+.period-part {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.period-to { padding-inline: var(--space-1); }
+
+/* ---------- Balance history ---------- */
+
+.balance-table th[scope="row"] {
+    background: none;
+    color: var(--color-text);
+    font-weight: var(--font-weight-regular);
+}
+.balance-table tbody tr:last-child th { border-bottom: 0; }
+.balance-table .strong { font-weight: var(--font-weight-medium); }
 .btn-icon {
     width: 44px;
     padding: 0;

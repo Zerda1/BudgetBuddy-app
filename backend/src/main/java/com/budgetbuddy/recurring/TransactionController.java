@@ -1,5 +1,6 @@
 package com.budgetbuddy.recurring;
 
+import com.budgetbuddy.common.Period;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -28,9 +30,11 @@ public class TransactionController {
 
     @GetMapping
     public List<CompletedTransactionResponse> list(
-            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
     ) {
-        return service.list(month);
+        return service.list(Period.fromRequest(month, from, to));
     }
 
     @GetMapping("/categories")

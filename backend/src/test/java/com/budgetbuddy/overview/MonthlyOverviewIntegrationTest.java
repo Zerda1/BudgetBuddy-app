@@ -5,6 +5,7 @@ import com.budgetbuddy.openingbalance.OpeningBalanceRepository;
 import com.budgetbuddy.recurring.CompletedTransactionRepository;
 import com.budgetbuddy.recurring.RecurringItemRepository;
 import com.budgetbuddy.savingsgoal.SavingsGoalRepository;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -168,5 +169,140 @@ class MonthlyOverviewIntegrationTest {
                 .andExpect(jsonPath("$.estimatedBalance", nullValue()))
                 .andExpect(jsonPath("$.savingsMonthlyNeeded", nullValue()))
                 .andExpect(jsonPath("$.savingsCovered", nullValue()));
+    }
+
+    private void saveOpeningBalance(String amount, String date) throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":%s,"effectiveDate":"%s"}
+                                """.formatted(amount, date)))
+                .andExpect(status().isOk());
+    }
+
+    private String createTransaction(String amount, String type, String date) throws Exception {
+        String category = type.equals("INCOME") ? "Gehalt" : "Lebensmittel";
+        String body = mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":%s,"category":"%s","type":"%s","transactionDate":"%s"}
+                                """.formatted(amount, category, type, date)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.id").toString();
+    }
+
+    @Test
+    void endBalanceOfAMonthIsStartBalanceOfTheNextAcrossTheYearChange() throws Exception {
+        saveOpeningBalance("1000.00", "2025-11-01");
+        createTransaction("200.00", "EXPENSE", "2025-11-10");
+        createTransaction("300.00", "EXPENSE", "2025-12-31");
+        createTransaction("50.00", "INCOME", "2026-01-01");
+
+        mockMvc.perform(get("/api/overview").param("month", "2025-12"))
+                .andExpect(jsonPath("$.startBalance", is(800.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(500.00)));
+        mockMvc.perform(get("/api/overview").param("month", "2026-01"))
+                .andExpect(jsonPath("$.startBalance", is(500.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(550.00)))
+                .andExpect(jsonPath("$.months", hasSize(1)));
+        // A month without transactions keeps the balance.
+        mockMvc.perform(get("/api/overview").param("month", "2026-02"))
+                .andExpect(jsonPath("$.startBalance", is(550.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(550.00)));
+    }
+
+    @Test
+    void changingAPastTransactionUpdatesAllLaterBalances() throws Exception {
+        saveOpeningBalance("1000.00", "2026-01-01");
+        String id = createTransaction("100.00", "EXPENSE", "2026-01-15");
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-03"))
+                .andExpect(jsonPath("$.startBalance", is(900.00)));
+
+        mockMvc.perform(put("/api/transactions/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":400.00,"category":"Lebensmittel","type":"EXPENSE","transactionDate":"2026-01-15"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-03"))
+                .andExpect(jsonPath("$.startBalance", is(600.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(600.00)));
+    }
+
+    @Test
+    void periodFilterOnlyChangesWhatIsShownNotTheBalance() throws Exception {
+        saveOpeningBalance("1000.00", "2025-06-01");
+        createTransaction("100.00", "EXPENSE", "2025-07-05");
+        createTransaction("2000.00", "INCOME", "2026-01-31");
+        createTransaction("500.00", "EXPENSE", "2026-02-14");
+        createTransaction("40.00", "EXPENSE", "2026-03-02");
+
+        // Whole year 2026: starts with the end balance of 2025.
+        mockMvc.perform(get("/api/overview").param("from", "2026-01-01").param("to", "2026-12-31"))
+                .andExpect(jsonPath("$.month", nullValue()))
+                .andExpect(jsonPath("$.startBalance", is(900.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(2360.00)))
+                .andExpect(jsonPath("$.completedIncome", is(2000.00)))
+                .andExpect(jsonPath("$.completedExpenses", is(540.00)))
+                .andExpect(jsonPath("$.months", hasSize(12)))
+                .andExpect(jsonPath("$.months[0].startBalance", is(900.00)))
+                .andExpect(jsonPath("$.months[0].endBalance", is(2900.00)))
+                .andExpect(jsonPath("$.months[1].startBalance", is(2900.00)))
+                .andExpect(jsonPath("$.months[1].endBalance", is(2400.00)))
+                .andExpect(jsonPath("$.months[11].endBalance", is(2360.00)));
+
+        // Custom days: 14.02. to 02.03. counts both edge days.
+        mockMvc.perform(get("/api/overview").param("from", "2026-02-14").param("to", "2026-03-02"))
+                .andExpect(jsonPath("$.startBalance", is(2900.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(2360.00)))
+                .andExpect(jsonPath("$.completedExpenses", is(540.00)))
+                .andExpect(jsonPath("$.months", hasSize(2)))
+                .andExpect(jsonPath("$.months[0].from", is("2026-02-14")))
+                .andExpect(jsonPath("$.months[1].to", is("2026-03-02")));
+
+        // The same month via "month" and via from/to gives the same result.
+        mockMvc.perform(get("/api/overview").param("from", "2026-02-01").param("to", "2026-02-28"))
+                .andExpect(jsonPath("$.month", is("2026-02")))
+                .andExpect(jsonPath("$.estimatedBalance", is(2400.00)));
+    }
+
+    @Test
+    void periodStartingBeforeOpeningDateHasNoStartBalance() throws Exception {
+        saveOpeningBalance("100.00", "2026-03-15");
+
+        mockMvc.perform(get("/api/overview").param("from", "2026-01-01").param("to", "2026-04-30"))
+                .andExpect(jsonPath("$.startBalance", nullValue()))
+                .andExpect(jsonPath("$.estimatedBalance", is(100.00)))
+                .andExpect(jsonPath("$.months[1].endBalance", nullValue()))
+                .andExpect(jsonPath("$.months[2].startBalance", nullValue()))
+                .andExpect(jsonPath("$.months[2].endBalance", is(100.00)))
+                .andExpect(jsonPath("$.months[3].startBalance", is(100.00)));
+    }
+
+    @Test
+    void rejectsMissingOrReversedOrTooLongPeriods() throws Exception {
+        mockMvc.perform(get("/api/overview").param("from", "2026-01-01"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/overview").param("from", "2026-03-01").param("to", "2026-02-01"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/overview").param("from", "2010-01-01").param("to", "2026-12-31"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/transactions").param("from", "2026-03-01").param("to", "2026-02-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void transactionListCanBeFilteredByPeriod() throws Exception {
+        createTransaction("10.00", "EXPENSE", "2025-12-31");
+        createTransaction("20.00", "EXPENSE", "2026-01-01");
+        createTransaction("30.00", "EXPENSE", "2026-03-31");
+        createTransaction("40.00", "EXPENSE", "2026-04-01");
+
+        mockMvc.perform(get("/api/transactions").param("from", "2026-01-01").param("to", "2026-03-31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
     }
 }

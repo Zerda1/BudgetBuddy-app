@@ -8,7 +8,7 @@ const recurringMessage = document.querySelector("#recurring-message");
 const recurringList = document.querySelector("#recurring-list");
 const recurringSubmit = document.querySelector("#recurring-submit");
 const recurringCancel = document.querySelector("#recurring-cancel");
-const overviewMonth = document.querySelector("#overview-month");
+const overviewPeriod = document.querySelector("#overview-period");
 const overviewMessage = document.querySelector("#overview-message");
 const overviewValues = document.querySelector("#overview-values");
 const plannedList = document.querySelector("#planned-list");
@@ -33,6 +33,10 @@ const savingsSubmit = document.querySelector("#savings-submit");
 const savingsCancel = document.querySelector("#savings-cancel");
 const balanceValue = document.querySelector("#balance-value");
 const balanceNote = document.querySelector("#balance-note");
+const balanceLabel = document.querySelector("#balance-label");
+const balanceStart = document.querySelector("#balance-start");
+const balanceHistoryCard = document.querySelector("#balance-history-card");
+const balanceHistory = document.querySelector("#balance-history");
 const flowChart = document.querySelector("#flow-chart");
 const categoryChart = document.querySelector("#category-chart");
 const goalSummary = document.querySelector("#goal-summary");
@@ -47,59 +51,6 @@ const localDate = [
 openingDate.value = localDate;
 document.querySelector("#recurring-date").value = localDate;
 document.querySelector("#transaction-date").value = localDate;
-overviewMonth.value = localDate.slice(0, 7);
-
-// ---------- Month picker ----------
-// Two selects plus arrows instead of <input type="month">, which Safari and
-// Firefox on desktop do not support. The chosen month is kept in the hidden
-// field #overview-month as "YYYY-MM"; a "change" event tells the rest of the page.
-const monthSelect = document.querySelector("#month-select");
-const yearSelect = document.querySelector("#year-select");
-const monthNames = Array.from({ length: 12 }, (_, index) =>
-    new Intl.DateTimeFormat("de-DE", { month: "long" }).format(new Date(2000, index, 1)));
-
-monthNames.forEach((name, index) => {
-    const option = document.createElement("option");
-    option.value = String(index + 1).padStart(2, "0");
-    option.textContent = name;
-    monthSelect.append(option);
-});
-
-function ensureYearOption(year) {
-    if ([...yearSelect.options].some((option) => option.value === String(year))) return;
-    const option = document.createElement("option");
-    option.value = String(year);
-    option.textContent = String(year);
-    const next = [...yearSelect.options].find((existing) => Number(existing.value) > year);
-    yearSelect.insertBefore(option, next ?? null);
-}
-
-for (let year = today.getFullYear() - 3; year <= today.getFullYear() + 3; year++) ensureYearOption(year);
-
-function syncMonthControls() {
-    const [year, month] = overviewMonth.value.split("-");
-    ensureYearOption(Number(year));
-    yearSelect.value = year;
-    monthSelect.value = month;
-}
-
-function setSelectedMonth(year, month) {
-    const date = new Date(year, month - 1, 1);
-    overviewMonth.value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    syncMonthControls();
-    overviewMonth.dispatchEvent(new Event("change"));
-}
-
-function shiftMonth(step) {
-    const [year, month] = overviewMonth.value.split("-").map(Number);
-    setSelectedMonth(year, month + step);
-}
-
-monthSelect.addEventListener("change", () => setSelectedMonth(Number(yearSelect.value), Number(monthSelect.value)));
-yearSelect.addEventListener("change", () => setSelectedMonth(Number(yearSelect.value), Number(monthSelect.value)));
-document.querySelector("#month-prev").addEventListener("click", () => shiftMonth(-1));
-document.querySelector("#month-next").addEventListener("click", () => shiftMonth(1));
-syncMonthControls();
 
 const currency = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -112,10 +63,219 @@ function formatDate(isoDate) {
     return dateFormat.format(new Date(year, month - 1, day));
 }
 
-function selectedMonthLabel() {
-    const [year, month] = overviewMonth.value.split("-").map(Number);
+// "2026-12" or "2026-12-24" -> "Dezember 2026".
+function formatMonth(isoDate) {
+    const [year, month] = isoDate.split("-").map(Number);
     return monthFormat.format(new Date(year, month - 1, 1));
 }
+
+// ---------- Period picker ----------
+// Month, several months, a year or any range of days. Selects instead of
+// <input type="month">, which Safari and Firefox on desktop do not support.
+// The chosen period is kept in the hidden field #overview-period as
+// "YYYY-MM-DD/YYYY-MM-DD"; a "change" event tells the rest of the page.
+// The period only filters what is shown: the balance is always calculated
+// continuously from the opening balance on the server.
+const periodMode = document.querySelector("#period-mode");
+const monthSelect = document.querySelector("#month-select");
+const yearSelect = document.querySelector("#year-select");
+const monthSelectTo = document.querySelector("#month-select-to");
+const yearSelectTo = document.querySelector("#year-select-to");
+const yearOnlySelect = document.querySelector("#year-only-select");
+const periodFrom = document.querySelector("#period-from");
+const periodTo = document.querySelector("#period-to");
+const periodError = document.querySelector("#period-error");
+const periodPrev = document.querySelector("#month-prev");
+const periodNext = document.querySelector("#month-next");
+const monthNames = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat("de-DE", { month: "long" }).format(new Date(2000, index, 1)));
+const arrowLabels = {
+    month: ["Vorheriger Monat", "Nächster Monat"],
+    months: ["Vorheriger Zeitraum", "Nächster Zeitraum"],
+    year: ["Vorheriges Jahr", "Nächstes Jahr"]
+};
+
+let period = { mode: "month", from: "", to: "" };
+
+[monthSelect, monthSelectTo].forEach((select) => monthNames.forEach((name, index) => {
+    select.append(new Option(name, String(index + 1).padStart(2, "0")));
+}));
+
+function ensureYearOption(select, year) {
+    if ([...select.options].some((option) => option.value === String(year))) return;
+    const next = [...select.options].find((existing) => Number(existing.value) > year);
+    select.insertBefore(new Option(String(year), String(year)), next ?? null);
+}
+
+[yearSelect, yearSelectTo, yearOnlySelect].forEach((select) => {
+    for (let year = today.getFullYear() - 3; year <= today.getFullYear() + 3; year++) ensureYearOption(select, year);
+});
+
+// Date -> "YYYY-MM-DD" in local time.
+function isoDate(date) {
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")
+    ].join("-");
+}
+
+// First and last day of a month; month 13 or 0 roll over into the next or previous year.
+const firstOfMonth = (year, month) => new Date(year, month - 1, 1);
+const lastOfMonth = (year, month) => new Date(year, month, 0);
+const yearMonthOf = (iso) => iso.split("-").slice(0, 2).map(Number);
+
+function setYearMonth(month, year, iso) {
+    const [y, m] = iso.split("-");
+    ensureYearOption(year, Number(y));
+    year.value = y;
+    month.value = m;
+}
+
+function syncPeriodControls() {
+    periodMode.value = period.mode;
+    document.querySelectorAll(".period-part").forEach((part) => {
+        part.hidden = !part.dataset.modes.split(" ").includes(period.mode);
+    });
+    const labels = arrowLabels[period.mode];
+    periodPrev.hidden = !labels;
+    periodNext.hidden = !labels;
+    if (labels) {
+        periodPrev.setAttribute("aria-label", labels[0]);
+        periodNext.setAttribute("aria-label", labels[1]);
+    }
+    monthSelect.setAttribute("aria-label", period.mode === "months" ? "Von Monat" : "Monat");
+    yearSelect.setAttribute("aria-label", period.mode === "months" ? "Von Jahr" : "Jahr");
+    setYearMonth(monthSelect, yearSelect, period.from);
+    setYearMonth(monthSelectTo, yearSelectTo, period.to);
+    ensureYearOption(yearOnlySelect, Number(period.from.slice(0, 4)));
+    yearOnlySelect.value = period.from.slice(0, 4);
+    periodFrom.value = period.from;
+    periodTo.value = period.to;
+    periodError.hidden = true;
+    document.querySelectorAll(".period-name").forEach((element) => {
+        element.textContent = period.mode === "month" ? "ausgewählten Monat" : "ausgewählten Zeitraum";
+    });
+}
+
+function setPeriod(mode, from, to) {
+    period = { mode, from: isoDate(from), to: isoDate(to) };
+    overviewPeriod.value = `${period.from}/${period.to}`;
+    syncPeriodControls();
+    overviewPeriod.dispatchEvent(new Event("change"));
+}
+
+function setMonth(year, month) {
+    setPeriod("month", firstOfMonth(year, month), lastOfMonth(year, month));
+}
+
+// "Dezember 2026", "Jahr 2026", "Januar 2026 – März 2026" or "14.02.2026 – 02.03.2026".
+function periodLabel() {
+    if (period.mode === "month") return formatMonth(period.from);
+    if (period.mode === "year") return `Jahr ${period.from.slice(0, 4)}`;
+    if (period.mode === "months") return `${formatMonth(period.from)} – ${formatMonth(period.to)}`;
+    return `${formatDate(period.from)} – ${formatDate(period.to)}`;
+}
+
+// "diesen Monat" or "diesen Zeitraum", for messages.
+function periodThis() {
+    return period.mode === "month" ? "diesen Monat" : "diesen Zeitraum";
+}
+
+function periodQuery() {
+    return `from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`;
+}
+
+periodMode.addEventListener("change", () => {
+    const [fromYear, fromMonth] = yearMonthOf(period.from);
+    const [toYear, toMonth] = yearMonthOf(period.to);
+    if (periodMode.value === "month") {
+        setMonth(fromYear, fromMonth);
+    } else if (periodMode.value === "months") {
+        // Start with the last three months up to the selected one.
+        const sameMonth = fromYear === toYear && fromMonth === toMonth;
+        setPeriod(
+            "months",
+            sameMonth ? firstOfMonth(fromYear, fromMonth - 2) : firstOfMonth(fromYear, fromMonth),
+            lastOfMonth(toYear, toMonth)
+        );
+    } else if (periodMode.value === "year") {
+        setPeriod("year", firstOfMonth(fromYear, 1), lastOfMonth(fromYear, 12));
+    } else {
+        setPeriod("custom", new Date(`${period.from}T00:00`), new Date(`${period.to}T00:00`));
+    }
+});
+
+function onFromMonthChange() {
+    const year = Number(yearSelect.value);
+    const month = Number(monthSelect.value);
+    if (period.mode === "month") {
+        setMonth(year, month);
+        return;
+    }
+    // Several months: keep the end, unless it would lie before the start.
+    const from = firstOfMonth(year, month);
+    const to = isoDate(from) > period.to ? lastOfMonth(year, month) : new Date(`${period.to}T00:00`);
+    setPeriod("months", from, to);
+}
+
+function onToMonthChange() {
+    const to = lastOfMonth(Number(yearSelectTo.value), Number(monthSelectTo.value));
+    const from = isoDate(to) < period.from
+        ? firstOfMonth(Number(yearSelectTo.value), Number(monthSelectTo.value))
+        : new Date(`${period.from}T00:00`);
+    setPeriod("months", from, to);
+}
+
+function onCustomChange() {
+    if (!periodFrom.value || !periodTo.value) return;
+    if (periodTo.value < periodFrom.value) {
+        periodError.textContent = "Das Enddatum darf nicht vor dem Startdatum liegen.";
+        periodError.hidden = false;
+        return;
+    }
+    setPeriod("custom", new Date(`${periodFrom.value}T00:00`), new Date(`${periodTo.value}T00:00`));
+}
+
+// Arrows move a month, a year, or several months by their own length.
+function shiftPeriod(step) {
+    const [fromYear, fromMonth] = yearMonthOf(period.from);
+    const [toYear, toMonth] = yearMonthOf(period.to);
+    if (period.mode === "month") {
+        setMonth(fromYear, fromMonth + step);
+    } else if (period.mode === "year") {
+        setPeriod("year", firstOfMonth(fromYear + step, 1), lastOfMonth(fromYear + step, 12));
+    } else if (period.mode === "months") {
+        const length = (toYear - fromYear) * 12 + toMonth - fromMonth + 1;
+        setPeriod(
+            "months",
+            firstOfMonth(fromYear, fromMonth + step * length),
+            lastOfMonth(toYear, toMonth + step * length)
+        );
+    }
+}
+
+monthSelect.addEventListener("change", onFromMonthChange);
+yearSelect.addEventListener("change", onFromMonthChange);
+monthSelectTo.addEventListener("change", onToMonthChange);
+yearSelectTo.addEventListener("change", onToMonthChange);
+yearOnlySelect.addEventListener("change", () => {
+    const year = Number(yearOnlySelect.value);
+    setPeriod("year", firstOfMonth(year, 1), lastOfMonth(year, 12));
+});
+periodFrom.addEventListener("change", onCustomChange);
+periodTo.addEventListener("change", onCustomChange);
+periodPrev.addEventListener("click", () => shiftPeriod(-1));
+periodNext.addEventListener("click", () => shiftPeriod(1));
+
+// Start with the current month, without loading yet (the page loads everything at the end).
+period = {
+    mode: "month",
+    from: isoDate(firstOfMonth(today.getFullYear(), today.getMonth() + 1)),
+    to: isoDate(lastOfMonth(today.getFullYear(), today.getMonth() + 1))
+};
+overviewPeriod.value = `${period.from}/${period.to}`;
+syncPeriodControls();
 
 // Creates an element with an optional class name and text.
 function el(tag, className, text) {
@@ -343,7 +503,7 @@ function renderCategoryChart(transactions) {
         });
     categoryChart.replaceChildren();
     if (totals.size === 0) {
-        categoryChart.append(el("p", "hint", "Noch keine einmaligen Ausgaben in diesem Monat. Erfasse sie unter „Buchungen“."));
+        categoryChart.append(el("p", "hint", `Noch keine einmaligen Ausgaben in ${period.mode === "month" ? "diesem Monat" : "diesem Zeitraum"}. Erfasse sie unter „Buchungen“.`));
         return;
     }
     const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
@@ -449,11 +609,51 @@ function renderOccurrences(list, occurrences, emptyText) {
     });
 }
 
+// "2026-01-01" -> "2025-12-31".
+function previousDay(iso) {
+    const date = new Date(`${iso}T00:00`);
+    date.setDate(date.getDate() - 1);
+    return isoDate(date);
+}
+
+// Table with start and end balance per month, shown for periods longer than one month.
+function renderBalanceHistory(months) {
+    balanceHistory.replaceChildren();
+    balanceHistoryCard.hidden = months.length < 2;
+    if (months.length < 2) return;
+    const money = (value) => (value === null ? "–" : currency.format(value));
+    months.forEach((row) => {
+        const tr = document.createElement("tr");
+        const wholeMonth = row.from.endsWith("-01") && row.to === isoDate(lastOfMonth(...yearMonthOf(row.to)));
+        const name = wholeMonth ? formatMonth(row.from) : `${formatDate(row.from)} – ${formatDate(row.to)}`;
+        const cells = [
+            [name, ""],
+            [money(row.startBalance), "numeric"],
+            [currency.format(row.income), "numeric"],
+            [currency.format(row.expenses), "numeric"],
+            [money(row.endBalance), "numeric strong"]
+        ];
+        cells.forEach(([text, className], index) => {
+            const cell = document.createElement(index === 0 ? "th" : "td");
+            if (index === 0) cell.scope = "row";
+            if (className) cell.className = className;
+            cell.textContent = text;
+            tr.append(cell);
+        });
+        balanceHistory.append(tr);
+    });
+}
+
 async function loadOverview() {
-    if (!overviewMonth.value) return;
+    if (!overviewPeriod.value) return;
+    const isMonth = period.mode === "month";
     try {
-        const overview = await request(`/api/overview?month=${encodeURIComponent(overviewMonth.value)}`);
+        const overview = await request(`/api/overview?${periodQuery()}`);
         overviewValues.replaceChildren();
+        balanceLabel.textContent = isMonth
+            ? "Geschätzter Kontostand am Monatsende"
+            : "Geschätzter Kontostand am Ende des Zeitraums";
+        balanceStart.textContent = "";
         if (!overview.hasOpeningBalance) {
             balanceValue.textContent = "–";
             balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trag ihn gleich hier darunter ein.";
@@ -462,11 +662,20 @@ async function loadOverview() {
             balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
         } else {
             balanceValue.textContent = currency.format(overview.estimatedBalance);
-            balanceNote.textContent = `Ende ${selectedMonthLabel()} · Startsaldo ab ${formatDate(overview.openingDate)}`;
+            balanceNote.textContent = isMonth
+                ? `Ende ${periodLabel()} · Startsaldo ab ${formatDate(overview.openingDate)}`
+                : `Stand ${formatDate(overview.to)} · Startsaldo ab ${formatDate(overview.openingDate)}`;
+            // The start comes from the continuous calculation: the end of the day before.
+            if (overview.startBalance !== null) {
+                balanceStart.textContent = isMonth
+                    ? `Monatsanfang: ${currency.format(overview.startBalance)} (Endstand ${formatMonth(previousDay(overview.from))})`
+                    : `Beginn ${formatDate(overview.from)}: ${currency.format(overview.startBalance)}`;
+            }
         }
+        renderBalanceHistory(overview.months);
         addSummaryValue("Einnahmen abgeschlossen", currency.format(overview.completedIncome));
         addSummaryValue("Ausgaben abgeschlossen", currency.format(overview.completedExpenses));
-        addSummaryValue("Saldo im Monat", currency.format(overview.completedNet));
+        addSummaryValue(isMonth ? "Saldo im Monat" : "Saldo im Zeitraum", currency.format(overview.completedNet));
         addSummaryValue("Geplante Einnahmen", currency.format(overview.plannedIncome));
         addSummaryValue("Geplante Ausgaben", currency.format(overview.plannedExpenses));
         addSummaryValue("Geplant verbleibend", currency.format(overview.plannedRemaining));
@@ -475,7 +684,7 @@ async function loadOverview() {
             overviewMessage,
             overview.hasMonthlyData
                 ? ""
-                : "Für diesen Monat gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten."
+                : `Für ${periodThis()} gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten.`
         );
         if (overview.savingsMonthlyNeeded !== null) {
             showMessage(
@@ -492,7 +701,7 @@ async function loadOverview() {
         renderOccurrences(
             plannedList,
             overview.plannedOccurrences,
-            "Für diesen Monat sind keine wiederkehrenden Fälligkeiten geplant."
+            `Für ${periodThis()} sind keine wiederkehrenden Fälligkeiten geplant.`
         );
         overdueSection.hidden = overview.overdueOccurrences.length === 0;
         renderOccurrences(overdueList, overview.overdueOccurrences, "");
@@ -616,15 +825,13 @@ function resetTransactionForm() {
 }
 
 async function loadTransactions() {
-    if (!overviewMonth.value) return;
+    if (!overviewPeriod.value) return;
     try {
-        const transactions = await request(
-            `/api/transactions?month=${encodeURIComponent(overviewMonth.value)}`
-        );
+        const transactions = await request(`/api/transactions?${periodQuery()}`);
         transactionList.replaceChildren();
         renderCategoryChart(transactions);
         if (transactions.length === 0) {
-            transactionList.append(emptyItem("Für diesen Monat gibt es noch keine einzelnen Buchungen."));
+            transactionList.append(emptyItem(`Für ${periodThis()} gibt es noch keine einzelnen Buchungen.`));
             return;
         }
 
@@ -947,7 +1154,7 @@ savingsForm.addEventListener("submit", async (event) => {
 });
 
 savingsCancel.addEventListener("click", resetSavingsForm);
-overviewMonth.addEventListener("change", () => {
+overviewPeriod.addEventListener("change", () => {
     loadOverview();
     loadTransactions();
 });

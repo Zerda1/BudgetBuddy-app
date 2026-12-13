@@ -1,5 +1,6 @@
 package com.budgetbuddy.overview;
 
+import com.budgetbuddy.common.Period;
 import com.budgetbuddy.openingbalance.OpeningBalance;
 import com.budgetbuddy.openingbalance.OpeningBalanceRepository;
 import com.budgetbuddy.recurring.CompletedTransaction;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -42,68 +44,105 @@ public class MonthlyOverviewService {
 
     @Transactional(readOnly = true)
     public MonthlyOverviewResponse getOverview(YearMonth month) {
-        LocalDate monthStart = month.atDay(1);
-        LocalDate monthEnd = month.plusMonths(1).atDay(1);
+        return getOverview(Period.ofMonth(month));
+    }
+
+    @Transactional(readOnly = true)
+    public MonthlyOverviewResponse getOverview(Period period) {
+        LocalDate periodStart = period.from();
+        LocalDate periodEnd = period.endExclusive();
         LocalDate today = LocalDate.now(clock);
-        List<CompletedTransaction> monthTransactions = transactions
-                .findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(monthStart, monthEnd);
+        OpeningBalance openingBalance = openingBalances.findById(1L).orElse(null);
 
-        BigDecimal income = sum(monthTransactions, TransactionType.INCOME);
-        BigDecimal expenses = sum(monthTransactions, TransactionType.EXPENSE);
+        // One query for the period and, for the running balance, everything
+        // from the opening date on.
+        LocalDate loadFrom = openingBalance == null || periodStart.isBefore(openingBalance.getEffectiveDate())
+                ? periodStart
+                : openingBalance.getEffectiveDate();
+        List<CompletedTransaction> loaded = transactions
+                .findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(loadFrom, periodEnd);
+        List<CompletedTransaction> periodTransactions = between(loaded, periodStart, periodEnd);
+        RunningBalance balance = openingBalance == null
+                ? new RunningBalance(null, null, loaded)
+                : new RunningBalance(openingBalance.getAmount(), openingBalance.getEffectiveDate(), loaded);
 
-        List<RecurringOccurrence> openOccurrences = recurringItems.findOpenOccurrencesBefore(monthEnd);
+        BigDecimal income = sum(periodTransactions, TransactionType.INCOME);
+        BigDecimal expenses = sum(periodTransactions, TransactionType.EXPENSE);
+
+        List<RecurringOccurrence> openOccurrences = recurringItems.findOpenOccurrencesBefore(periodEnd);
         List<RecurringOccurrence> planned = openOccurrences.stream()
-                .filter(occurrence -> !occurrence.date().isBefore(monthStart))
+                .filter(occurrence -> !occurrence.date().isBefore(periodStart))
                 .toList();
         List<RecurringOccurrence> overdue = openOccurrences.stream()
-                .filter(occurrence -> occurrence.date().isBefore(monthStart) && occurrence.date().isBefore(today))
+                .filter(occurrence -> occurrence.date().isBefore(periodStart) && occurrence.date().isBefore(today))
                 .toList();
         BigDecimal plannedIncome = sumOccurrences(planned, TransactionType.INCOME);
         BigDecimal plannedExpenses = sumOccurrences(planned, TransactionType.EXPENSE);
         BigDecimal plannedRemaining = income.add(plannedIncome).subtract(expenses).subtract(plannedExpenses);
 
-        OpeningBalance openingBalance = openingBalances.findById(1L).orElse(null);
-        BigDecimal estimatedBalance = estimatedBalance(openingBalance, monthEnd);
-
-        boolean hasSavingsGoals = !savingsGoals.list().isEmpty();
-        BigDecimal savingsNeeded = hasSavingsGoals ? savingsGoals.monthlyAmountNeededFor(month) : null;
+        // The savings rate is per month, so it is only compared for a single month.
+        YearMonth singleMonth = period.singleMonth();
+        boolean showSavings = singleMonth != null && !savingsGoals.list().isEmpty();
+        BigDecimal savingsNeeded = showSavings ? savingsGoals.monthlyAmountNeededFor(singleMonth) : null;
 
         return new MonthlyOverviewResponse(
-                month,
+                singleMonth,
+                period.from(),
+                period.to(),
                 income,
                 expenses,
                 income.subtract(expenses),
-                estimatedBalance,
+                balance.atStartOf(period.from()),
+                balance.atEndOf(period.to()),
                 openingBalance == null ? null : openingBalance.getEffectiveDate(),
                 plannedIncome,
                 plannedExpenses,
                 plannedRemaining,
                 openingBalance != null,
-                !monthTransactions.isEmpty() || !planned.isEmpty(),
+                !periodTransactions.isEmpty() || !planned.isEmpty(),
                 planned.stream().map(PlannedOccurrenceResponse::from).toList(),
                 overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
                 savingsNeeded,
-                hasSavingsGoals ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null
+                showSavings ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null,
+                months(period, periodTransactions, balance)
         );
     }
 
-    /**
-     * Opening balance plus completed transactions dated on or after the opening
-     * date and before {@code monthEnd}. Later transactions do not count. Returns
-     * null when there is no opening balance or the month ends before it applies.
-     */
-    private BigDecimal estimatedBalance(OpeningBalance openingBalance, LocalDate monthEnd) {
-        if (openingBalance == null || !openingBalance.getEffectiveDate().isBefore(monthEnd)) {
-            return null;
+    /** One row per calendar month, cut to the period at its first and last month. */
+    private List<MonthBalanceResponse> months(
+            Period period,
+            List<CompletedTransaction> periodTransactions,
+            RunningBalance balance
+    ) {
+        List<MonthBalanceResponse> rows = new ArrayList<>();
+        for (YearMonth month = YearMonth.from(period.from());
+             !month.isAfter(YearMonth.from(period.to()));
+             month = month.plusMonths(1)) {
+            LocalDate from = month.atDay(1).isBefore(period.from()) ? period.from() : month.atDay(1);
+            LocalDate to = month.atEndOfMonth().isAfter(period.to()) ? period.to() : month.atEndOfMonth();
+            List<CompletedTransaction> monthTransactions = between(periodTransactions, from, to.plusDays(1));
+            rows.add(new MonthBalanceResponse(
+                    month,
+                    from,
+                    to,
+                    balance.atStartOf(from),
+                    sum(monthTransactions, TransactionType.INCOME),
+                    sum(monthTransactions, TransactionType.EXPENSE),
+                    balance.atEndOf(to)
+            ));
         }
-        return transactions
-                .findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(
-                        openingBalance.getEffectiveDate(),
-                        monthEnd
-                )
-                .stream()
-                .map(transaction -> signedAmount(transaction.getAmount(), transaction.getType()))
-                .reduce(openingBalance.getAmount(), BigDecimal::add);
+        return rows;
+    }
+
+    private List<CompletedTransaction> between(
+            List<CompletedTransaction> transactions,
+            LocalDate fromInclusive,
+            LocalDate toExclusive
+    ) {
+        return transactions.stream()
+                .filter(transaction -> !transaction.getTransactionDate().isBefore(fromInclusive))
+                .filter(transaction -> transaction.getTransactionDate().isBefore(toExclusive))
+                .toList();
     }
 
     private BigDecimal sum(List<CompletedTransaction> transactions, TransactionType type) {
@@ -118,9 +157,5 @@ public class MonthlyOverviewService {
                 .filter(occurrence -> occurrence.item().getType() == type)
                 .map(occurrence -> occurrence.item().getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
-    private BigDecimal signedAmount(BigDecimal amount, TransactionType type) {
-        return type == TransactionType.INCOME ? amount : amount.negate();
     }
 }
