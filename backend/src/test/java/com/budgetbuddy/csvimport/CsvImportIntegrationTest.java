@@ -129,55 +129,33 @@ class CsvImportIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"rows":[
-                                  ["01.03.2026","Miete März","-450,00","wohnen"],
-                                  ["05.03.2026","Gehalt","1.200,00",""],
-                                  ["07.03.2026","Kino","-12,50","Unterhaltung"],
-                                  ["kein Datum","Fehler","-5,00","Freizeit"],
-                                  ["09.03.2026","Ohne Betrag","abc","Freizeit"],
-                                  ["10.03.2026","Null","0,00","Freizeit"]
+                                  ["01.03.2026","Miete März","-450,00"],
+                                  ["05.03.2026","Gehalt","1.200,00"],
+                                  ["kein Datum","Fehler","-5,00"],
+                                  ["09.03.2026","Ohne Betrag","abc"],
+                                  ["10.03.2026","Null","0,00"]
                                 ],
-                                "mapping":{"date":0,"description":1,"amount":2,"category":3}}
+                                "mapping":{"date":0,"description":1,"amount":2}}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$", hasSize(5)))
                 .andExpect(jsonPath("$[0].rowNumber", is(2)))
                 .andExpect(jsonPath("$[0].transactionDate", is("2026-03-01")))
                 .andExpect(jsonPath("$[0].amount", is(450.00)))
                 .andExpect(jsonPath("$[0].type", is("EXPENSE")))
-                .andExpect(jsonPath("$[0].category", is("Wohnen")))
-                .andExpect(jsonPath("$[0].problem", nullValue()))
+                .andExpect(jsonPath("$[0].category", is("")))
+                .andExpect(jsonPath("$[0].problem", is("Bitte Kategorie wählen")))
+                .andExpect(jsonPath("$[0].fixable", is(true)))
                 .andExpect(jsonPath("$[1].type", is("INCOME")))
                 .andExpect(jsonPath("$[1].amount", is(1200.00)))
                 .andExpect(jsonPath("$[1].problem", nullValue()))
-                .andExpect(jsonPath("$[2].problem", containsString("Unterhaltung")))
-                .andExpect(jsonPath("$[2].fixable", is(true)))
-                .andExpect(jsonPath("$[3].problem", containsString("Datum")))
+                .andExpect(jsonPath("$[2].problem", containsString("Datum")))
+                .andExpect(jsonPath("$[2].fixable", is(false)))
+                .andExpect(jsonPath("$[3].problem", containsString("Betrag „abc“")))
                 .andExpect(jsonPath("$[3].fixable", is(false)))
-                .andExpect(jsonPath("$[4].problem", containsString("Betrag „abc“")))
-                .andExpect(jsonPath("$[4].fixable", is(false)))
-                .andExpect(jsonPath("$[5].problem", is("Betrag ist 0")));
+                .andExpect(jsonPath("$[4].problem", containsString("Betrag ist 0")));
 
         assertEquals(0, transactions.count());
-    }
-
-    @Test
-    void typeColumnOverridesSignAndUnknownTypeCanBeFixed() throws Exception {
-        mockMvc.perform(post("/api/imports/csv/check")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"rows":[
-                                  ["2026-03-01","Rückzahlung","20.00","Einnahme"],
-                                  ["2026-03-02","Strom","60.00","Ausgabe"],
-                                  ["2026-03-03","Rätsel","5.00","vielleicht"]
-                                ],
-                                "mapping":{"date":0,"description":1,"amount":2,"type":3}}
-                                """))
-                .andExpect(jsonPath("$[0].type", is("INCOME")))
-                .andExpect(jsonPath("$[0].problem", nullValue()))
-                .andExpect(jsonPath("$[1].type", is("EXPENSE")))
-                .andExpect(jsonPath("$[1].problem", is("Bitte Kategorie wählen")))
-                .andExpect(jsonPath("$[2].problem", containsString("Art „vielleicht“")))
-                .andExpect(jsonPath("$[2].fixable", is(true)));
     }
 
     @Test

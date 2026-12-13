@@ -81,7 +81,6 @@ class BankPresetImportIntegrationTest {
                 .andExpect(jsonPath("$.mapping.date", is(1)))
                 .andExpect(jsonPath("$.mapping.amount", is(6)))
                 .andExpect(jsonPath("$.mapping.description", is(17)))
-                .andExpect(jsonPath("$.mapping.category", nullValue()))
                 .andExpect(jsonPath("$.rows[0][17]", is("POS 10,19 AT D20 BAECKEREI MUSTER 1010")))
                 .andExpect(jsonPath("$.rows[1][17]", is("Beispiel Versicherung AG")))
                 .andExpect(jsonPath("$.rows[2][17]", is("Firma Beispiel GmbH")));

@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -71,15 +70,5 @@ final class CsvValueParser {
         }
         BigDecimal amount = new BigDecimal(text);
         return Optional.of(negative ? amount.negate() : amount);
-    }
-
-    /** Returns true for income, false for expense, empty for an unknown word. */
-    static Optional<Boolean> parseIncome(String value) {
-        String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        return switch (text) {
-            case "einnahme", "income", "gutschrift", "haben", "credit", "h", "+" -> Optional.of(true);
-            case "ausgabe", "expense", "lastschrift", "soll", "debit", "s", "-" -> Optional.of(false);
-            default -> Optional.empty();
-        };
     }
 }

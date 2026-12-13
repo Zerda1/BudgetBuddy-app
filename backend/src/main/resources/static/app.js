@@ -922,9 +922,7 @@ const importFields = [
     { key: "date", label: "Datum", required: true, guess: /datum|date|buchungstag|valuta/i },
     { key: "description", label: "Beschreibung", required: true,
         guess: /beschreibung|verwendungszweck|description|zweck|text|empfänger|auftraggeber|name/i },
-    { key: "amount", label: "Betrag", required: true, guess: /betrag|amount|summe|umsatz/i },
-    { key: "category", label: "Kategorie (optional)", required: false, guess: /kategorie|category/i },
-    { key: "type", label: "Art (optional)", required: false, guess: /^art$|^typ|type|soll.?haben/i }
+    { key: "amount", label: "Betrag", required: true, guess: /betrag|amount|summe|umsatz/i }
 ];
 
 let importData = null;

@@ -78,7 +78,7 @@ final class BankPresets {
             rows.add(withDescription(row, header.size(), description));
         }
         return new Preset(BANK_AUSTRIA, columns, rows,
-                new ColumnMapping(date, columns.size() - 1, amount, null, null), 2);
+                new ColumnMapping(date, columns.size() - 1, amount), 2);
     }
 
     /** The file has no header line, so every line is a transaction. */
@@ -89,7 +89,7 @@ final class BankPresets {
             rows.add(withDescription(row, RAIFFEISEN_COLUMNS.size(), cell(row, 1)));
         }
         return new Preset(RAIFFEISEN, columns, rows,
-                new ColumnMapping(0, columns.size() - 1, 3, null, null), 1);
+                new ColumnMapping(0, columns.size() - 1, 3), 1);
     }
 
     private static List<String> withDescriptionColumn(List<String> header) {
