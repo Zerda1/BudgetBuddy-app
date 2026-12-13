@@ -1,5 +1,6 @@
 package com.budgetbuddy.recurring;
 
+import com.budgetbuddy.common.DescriptionRules;
 import com.budgetbuddy.common.MoneyRules;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -11,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record RecurringItemRequest(
-        @NotBlank @Size(max = 160) String description,
+        @NotBlank @Size(max = DescriptionRules.MAX_LENGTH, message = DescriptionRules.TOO_LONG) String description,
         @NotNull(message = MoneyRules.REQUIRED)
         @DecimalMin(value = "0.0", inclusive = false, message = MoneyRules.POSITIVE)
         @Digits(integer = MoneyRules.INTEGER_DIGITS, fraction = MoneyRules.FRACTION_DIGITS, message = MoneyRules.DIGITS)

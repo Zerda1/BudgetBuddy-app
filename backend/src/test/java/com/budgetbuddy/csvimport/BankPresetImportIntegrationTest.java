@@ -1,5 +1,7 @@
 package com.budgetbuddy.csvimport;
 
+import com.budgetbuddy.common.DescriptionRules;
+
 import com.budgetbuddy.BudgetBuddyApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,7 +119,7 @@ class BankPresetImportIntegrationTest {
                 .andExpect(jsonPath("$.rows[0][3]", is("-9,60")))
                 .andExpect(jsonPath("$.rows[0][6]",
                         is("Verwendungszweck: Kartenzahlung Muster Café Zahlungsreferenz: 0000000001")))
-                .andExpect(jsonPath("$.rows[1][6]", is(BankPresets.shorten(LONG_TEXT))));
+                .andExpect(jsonPath("$.rows[1][6]", is(DescriptionRules.shorten(LONG_TEXT))));
     }
 
     @Test
@@ -135,10 +137,12 @@ class BankPresetImportIntegrationTest {
     }
 
     @Test
-    void shortenCutsLongTextsTo160Characters() {
-        assertTrue(LONG_TEXT.length() > 160);
-        assertTrue(BankPresets.shorten(LONG_TEXT).length() <= 160);
-        assertEquals("a b", BankPresets.shorten("  a   b  "));
+    void shortenCutsLongTextsTo255Characters() {
+        String longer = LONG_TEXT + " " + LONG_TEXT;
+        assertTrue(longer.length() > 255);
+        assertEquals(255, DescriptionRules.shorten(longer).length());
+        assertTrue(DescriptionRules.shorten(longer).endsWith("…"));
+        assertEquals("a b", DescriptionRules.shorten("  a   b  "));
     }
 
     @Test

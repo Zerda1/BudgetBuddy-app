@@ -124,6 +124,34 @@ class TransactionIntegrationTest {
     }
 
     @Test
+    void acceptsDescriptionsUpTo255CharactersAndEditsThem() throws Exception {
+        String longest = "a".repeat(255);
+        String body = """
+                {"description":"%s","amount":10.00,"category":"Sonstiges","type":"EXPENSE","transactionDate":"2026-11-10"}
+                """;
+        String id = com.jayway.jsonpath.JsonPath.read(
+                mockMvc.perform(post("/api/transactions")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body.formatted(longest)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.description", is(longest)))
+                        .andReturn().getResponse().getContentAsString(),
+                "$.id"
+        ).toString();
+
+        mockMvc.perform(put("/api/transactions/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("b".repeat(255))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("a".repeat(256))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("255 Zeichen")));
+    }
+
+    @Test
     void rejectsNonPositiveTransactionsWithoutSaving() throws Exception {
         mockMvc.perform(post("/api/transactions")
                         .contentType(MediaType.APPLICATION_JSON)

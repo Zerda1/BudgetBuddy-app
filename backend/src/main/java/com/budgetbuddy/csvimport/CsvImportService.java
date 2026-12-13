@@ -1,5 +1,6 @@
 package com.budgetbuddy.csvimport;
 
+import com.budgetbuddy.common.DescriptionRules;
 import com.budgetbuddy.common.FieldValidationException;
 import com.budgetbuddy.common.MoneyRules;
 import com.budgetbuddy.recurring.TransactionCategories;
@@ -146,10 +147,8 @@ public class CsvImportService {
             hardProblems.add(MoneyRules.DIGITS);
         }
 
-        String description = cell(row, mapping.description());
-        if (description.length() > 160) {
-            hardProblems.add("Beschreibung ist länger als 160 Zeichen");
-        }
+        // Long bank texts are shortened instead of rejected.
+        String description = DescriptionRules.shorten(cell(row, mapping.description()));
 
         TransactionType type = signedAmount != null && signedAmount.signum() > 0
                 ? TransactionType.INCOME
