@@ -104,24 +104,7 @@ public class MonthlyOverviewService {
                 overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
                 savingsNeeded,
                 showSavings ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null,
-                months(period, periodTransactions, balance),
-                beforeOpening(openingBalance)
-        );
-    }
-
-    private BeforeOpeningResponse beforeOpening(OpeningBalance openingBalance) {
-        if (openingBalance == null) {
-            return null;
-        }
-        List<CompletedTransaction> before = transactions
-                .findByTransactionDateLessThan(openingBalance.getEffectiveDate());
-        if (before.isEmpty()) {
-            return null;
-        }
-        return new BeforeOpeningResponse(
-                before.size(),
-                before.stream().map(RunningBalance::signedAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
-                before.stream().map(CompletedTransaction::getTransactionDate).min(LocalDate::compareTo).orElseThrow()
+                months(period, periodTransactions, balance)
         );
     }
 
