@@ -174,7 +174,9 @@ class CsvImportIntegrationTest {
                 .andExpect(jsonPath("$[0].type", is("INCOME")))
                 .andExpect(jsonPath("$[0].problem", nullValue()))
                 .andExpect(jsonPath("$[1].type", is("EXPENSE")))
-                .andExpect(jsonPath("$[1].problem", is("Bitte Kategorie wählen")))
+                .andExpect(jsonPath("$[1].problem", nullValue()))
+                .andExpect(jsonPath("$[1].category", is("Wohnen")))
+                .andExpect(jsonPath("$[1].suggested", is(true)))
                 .andExpect(jsonPath("$[2].problem", containsString("Art „vielleicht“")))
                 .andExpect(jsonPath("$[2].fixable", is(true)));
     }
