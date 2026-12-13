@@ -15,9 +15,12 @@ public interface CompletedTransactionRepository extends JpaRepository<CompletedT
             LocalDate toExclusive
     );
 
-    List<CompletedTransaction>
-    findByRecurringItemIdIsNullAndTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDesc(
+    List<CompletedTransaction> findByTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDescIdDesc(
             LocalDate fromInclusive,
             LocalDate toExclusive
     );
+
+    List<CompletedTransaction> findByRecurringItemId(Long recurringItemId);
+
+    boolean existsByRecurringItemIdAndOccurrenceDateAfter(Long recurringItemId, LocalDate occurrenceDate);
 }

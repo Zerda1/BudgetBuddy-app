@@ -31,7 +31,20 @@ public final class TransactionCategories {
             }
             return value;
         }
-        List<String> allowed = type == TransactionType.EXPENSE ? EXPENSE : INCOME;
+        return checkInList(type, value);
+    }
+
+    /** Like {@link #validate}, but the category is required for income too (recurring items). */
+    static String validateRequired(TransactionType type, String category) {
+        String value = category == null ? "" : category.trim();
+        if (value.isEmpty()) {
+            throw new FieldValidationException("category", "Bitte wähle eine Kategorie.");
+        }
+        return checkInList(type, value);
+    }
+
+    private static String checkInList(TransactionType type, String value) {
+        List<String> allowed = type == TransactionType.INCOME ? INCOME : EXPENSE;
         if (!allowed.contains(value)) {
             throw new FieldValidationException("category", "Bitte wähle eine Kategorie aus der Liste.");
         }

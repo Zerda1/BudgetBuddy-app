@@ -257,4 +257,48 @@ class SavingsGoalIntegrationTest {
         mockMvc.perform(get("/api/overview").param("month", "2099-08"))
                 .andExpect(jsonPath("$.savingsMonthlyNeeded", is(0)));
     }
+
+    @Test
+    void savedAmountCanBeSetOnCreateAndCorrectedLater() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/savings-goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Laptop","targetAmount":1000.00,"targetDate":"2099-11-30","savedAmount":250.00}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.savedAmount", is(250.00)))
+                .andReturn().getResponse().getContentAsString(), "$.id").toString();
+
+        // A wrong contribution is corrected by setting the saved amount.
+        mockMvc.perform(post("/api/savings-goals/" + id + "/contributions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":5000.00}
+                                """))
+                .andExpect(jsonPath("$.reached", is(true)));
+        mockMvc.perform(put("/api/savings-goals/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Laptop","targetAmount":1000.00,"targetDate":"2099-11-30","savedAmount":300.00}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.savedAmount", is(300.00)))
+                .andExpect(jsonPath("$.reached", is(false)));
+
+        // Without savedAmount the saved amount stays as it is.
+        mockMvc.perform(put("/api/savings-goals/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Neuer Laptop","targetAmount":1000.00,"targetDate":"2099-11-30"}
+                                """))
+                .andExpect(jsonPath("$.savedAmount", is(300.00)));
+
+        mockMvc.perform(put("/api/savings-goals/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Laptop","targetAmount":1000.00,"targetDate":"2099-11-30","savedAmount":-1}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.savedAmount").isString());
+    }
 }

@@ -17,7 +17,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class MonthlyOverviewService {
@@ -81,6 +83,11 @@ public class MonthlyOverviewService {
         BigDecimal plannedRemaining = income.add(plannedIncome).subtract(expenses).subtract(plannedExpenses);
 
         // The savings rate is per month, so it is only compared for a single month.
+        BigDecimal estimatedBalance = balance.atEndOf(period.to());
+        BigDecimal projectedBalance = estimatedBalance == null
+                ? null
+                : estimatedBalance.add(plannedIncome).subtract(plannedExpenses);
+
         YearMonth singleMonth = period.singleMonth();
         boolean showSavings = singleMonth != null && !savingsGoals.list().isEmpty();
         BigDecimal savingsNeeded = showSavings ? savingsGoals.monthlyAmountNeededFor(singleMonth) : null;
@@ -93,7 +100,7 @@ public class MonthlyOverviewService {
                 expenses,
                 income.subtract(expenses),
                 balance.atStartOf(period.from()),
-                balance.atEndOf(period.to()),
+                estimatedBalance,
                 openingBalance == null ? null : openingBalance.getEffectiveDate(),
                 plannedIncome,
                 plannedExpenses,
@@ -104,8 +111,26 @@ public class MonthlyOverviewService {
                 overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
                 savingsNeeded,
                 showSavings ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null,
-                months(period, periodTransactions, balance)
+                months(period, periodTransactions, balance),
+                projectedBalance,
+                expensesByCategory(periodTransactions)
         );
+    }
+
+    private List<CategoryTotalResponse> expensesByCategory(List<CompletedTransaction> periodTransactions) {
+        Map<String, BigDecimal> totals = new HashMap<>();
+        periodTransactions.stream()
+                .filter(transaction -> transaction.getType() == TransactionType.EXPENSE)
+                .forEach(transaction -> totals.merge(
+                        transaction.getCategory().isBlank() ? "Ohne Kategorie" : transaction.getCategory(),
+                        transaction.getAmount(),
+                        BigDecimal::add
+                ));
+        return totals.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .map(entry -> new CategoryTotalResponse(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     /** One row per calendar month, cut to the period at its first and last month. */

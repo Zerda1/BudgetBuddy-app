@@ -150,7 +150,7 @@ class OpeningBalanceIntegrationTest {
                                 "/api/recurring-items")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"description":"Gehalt","amount":100.00,"category":"Einkommen","type":"INCOME","nextOccurrenceDate":"2026-04-20"}
+                                {"description":"Gehalt","amount":100.00,"category":"Gehalt","type":"INCOME","nextOccurrenceDate":"2026-04-20"}
                                 """))
                 .andExpect(status().isOk());
 

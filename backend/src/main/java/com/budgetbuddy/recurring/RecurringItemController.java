@@ -63,4 +63,14 @@ public class RecurringItemController {
     ) {
         return service.completeOccurrence(id, date);
     }
+
+    /** Undoes "received" or "paid" for the latest completed occurrence. */
+    @DeleteMapping("/{id}/occurrences/{date}/complete")
+    public ResponseEntity<Void> undoOccurrence(
+            @PathVariable Long id,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        service.undoOccurrence(id, date);
+        return ResponseEntity.noContent().build();
+    }
 }

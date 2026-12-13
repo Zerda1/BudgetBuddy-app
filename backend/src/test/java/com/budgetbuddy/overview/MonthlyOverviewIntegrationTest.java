@@ -305,4 +305,49 @@ class MonthlyOverviewIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)));
     }
+
+    @Test
+    void expensesByCategoryIncludePaidFixedCosts() throws Exception {
+        saveOpeningBalance("1000.00", "2026-01-01");
+        String rentId = JsonPath.read(mockMvc.perform(post("/api/recurring-items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Miete","amount":500.00,"category":"Wohnen","type":"EXPENSE","nextOccurrenceDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.id").toString();
+        mockMvc.perform(post("/api/recurring-items/" + rentId + "/occurrences/2026-01-01/complete"))
+                .andExpect(status().isOk());
+        createTransaction("30.00", "EXPENSE", "2026-01-10");
+        createTransaction("20.00", "EXPENSE", "2026-01-20");
+        createTransaction("99.00", "INCOME", "2026-01-21");
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-01"))
+                .andExpect(jsonPath("$.completedExpenses", is(550.00)))
+                .andExpect(jsonPath("$.expensesByCategory", hasSize(2)))
+                .andExpect(jsonPath("$.expensesByCategory[0].category", is("Wohnen")))
+                .andExpect(jsonPath("$.expensesByCategory[0].amount", is(500.00)))
+                .andExpect(jsonPath("$.expensesByCategory[1].category", is("Lebensmittel")))
+                .andExpect(jsonPath("$.expensesByCategory[1].amount", is(50.00)));
+    }
+
+    @Test
+    void projectedBalanceAddsOpenOccurrencesOfThePeriod() throws Exception {
+        saveOpeningBalance("1000.00", "2026-01-01");
+        createTransaction("100.00", "EXPENSE", "2026-01-05");
+        createRecurring("""
+                {"description":"Gehalt","amount":1500.00,"category":"Gehalt","type":"INCOME","nextOccurrenceDate":"2026-01-28"}
+                """);
+        createRecurring("""
+                {"description":"Miete","amount":600.00,"category":"Wohnen","type":"EXPENSE","nextOccurrenceDate":"2026-01-30"}
+                """);
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-01"))
+                .andExpect(jsonPath("$.estimatedBalance", is(900.00)))
+                .andExpect(jsonPath("$.projectedBalance", is(1800.00)));
+        // Without an opening balance there is no projection either.
+        openingBalances.deleteAll();
+        mockMvc.perform(get("/api/overview").param("month", "2026-01"))
+                .andExpect(jsonPath("$.projectedBalance", nullValue()));
+    }
 }

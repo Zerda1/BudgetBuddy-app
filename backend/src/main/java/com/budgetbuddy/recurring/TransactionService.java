@@ -13,20 +13,27 @@ import java.util.List;
 public class TransactionService {
 
     private final CompletedTransactionRepository transactions;
+    private final RecurringItemRepository recurringItems;
     private final CategorySuggestionService categorySuggestions;
 
     public TransactionService(
             CompletedTransactionRepository transactions,
+            RecurringItemRepository recurringItems,
             CategorySuggestionService categorySuggestions
     ) {
         this.transactions = transactions;
+        this.recurringItems = recurringItems;
         this.categorySuggestions = categorySuggestions;
     }
 
+    /**
+     * All bookings in the period, newest first: one-time bookings and paid or
+     * received occurrences of recurring items (marked by {@code recurringItemId}).
+     */
     @Transactional(readOnly = true)
     public List<CompletedTransactionResponse> list(Period period) {
         return transactions
-                .findByRecurringItemIdIsNullAndTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDesc(
+                .findByTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDescIdDesc(
                         period.from(),
                         period.endExclusive()
                 )
@@ -80,6 +87,11 @@ public class TransactionService {
         CompletedTransaction transaction = transactions.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Buchung nicht gefunden."));
         if (transaction.getRecurringItemId() != null) {
+            if (!recurringItems.existsById(transaction.getRecurringItemId())) {
+                // Paid before its recurring item was deleted (older data): now a normal booking.
+                transaction.detachFromRecurringItem();
+                return transaction;
+            }
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Abgeschlossene Fälligkeiten werden über ihre wiederkehrende Position verwaltet."

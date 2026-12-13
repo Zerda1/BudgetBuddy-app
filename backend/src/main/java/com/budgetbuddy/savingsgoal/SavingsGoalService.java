@@ -33,13 +33,22 @@ public class SavingsGoalService {
     @Transactional
     public SavingsGoalResponse create(SavingsGoalRequest request) {
         SavingsGoal goal = new SavingsGoal(request.name().trim(), request.targetAmount(), request.targetDate());
+        if (request.savedAmount() != null) {
+            goal.setSavedAmount(request.savedAmount());
+        }
         return toResponse(goals.save(goal));
     }
 
     @Transactional
     public SavingsGoalResponse update(Long id, SavingsGoalRequest request) {
         SavingsGoal goal = getGoal(id);
+        // A goal whose date has passed can still be renamed without moving the date.
+        if (!request.targetDate().equals(goal.getTargetDate())) {
+            }
         goal.update(request.name().trim(), request.targetAmount(), request.targetDate());
+        if (request.savedAmount() != null) {
+            goal.setSavedAmount(request.savedAmount());
+        }
         return toResponse(goal);
     }
 

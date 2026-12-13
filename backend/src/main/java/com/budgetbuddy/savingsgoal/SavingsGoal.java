@@ -44,6 +44,10 @@ public class SavingsGoal {
         this.targetDate = targetDate;
     }
 
+    public void setSavedAmount(BigDecimal savedAmount) {
+        this.savedAmount = savedAmount;
+    }
+
     public void addContribution(BigDecimal amount) {
         this.savedAmount = savedAmount.add(amount);
     }

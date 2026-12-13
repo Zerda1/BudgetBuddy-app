@@ -25,6 +25,9 @@ import java.util.List;
  *                             or when the period is not exactly one month
  * @param savingsCovered       whether the planned remaining amount covers that amount, or null
  * @param months               one row per calendar month in the period, oldest first
+ * @param projectedBalance     estimated balance at the end of {@code to} if all planned occurrences
+ *                             of the period are received or paid; null when estimatedBalance is null
+ * @param expensesByCategory   completed expenses of the period per category, largest first
  */
 public record MonthlyOverviewResponse(
         YearMonth month,
@@ -45,6 +48,8 @@ public record MonthlyOverviewResponse(
         List<PlannedOccurrenceResponse> overdueOccurrences,
         BigDecimal savingsMonthlyNeeded,
         Boolean savingsCovered,
-        List<MonthBalanceResponse> months
+        List<MonthBalanceResponse> months,
+        BigDecimal projectedBalance,
+        List<CategoryTotalResponse> expensesByCategory
 ) {
 }
