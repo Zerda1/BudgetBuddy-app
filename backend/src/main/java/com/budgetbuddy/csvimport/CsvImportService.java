@@ -1,5 +1,6 @@
 package com.budgetbuddy.csvimport;
 
+import com.budgetbuddy.category.CategorySuggestionService;
 import com.budgetbuddy.common.DescriptionRules;
 import com.budgetbuddy.common.FieldValidationException;
 import com.budgetbuddy.common.MoneyRules;
@@ -35,10 +36,16 @@ public class CsvImportService {
 
     private final TransactionService transactions;
     private final Validator validator;
+    private final CategorySuggestionService categorySuggestions;
 
-    public CsvImportService(TransactionService transactions, Validator validator) {
+    public CsvImportService(
+            TransactionService transactions,
+            Validator validator,
+            CategorySuggestionService categorySuggestions
+    ) {
         this.transactions = transactions;
         this.validator = validator;
+        this.categorySuggestions = categorySuggestions;
     }
 
     /** Reads the file into columns and rows. Nothing is saved. */
@@ -152,8 +159,14 @@ public class CsvImportService {
         TransactionType type = signedAmount != null && signedAmount.signum() > 0
                 ? TransactionType.INCOME
                 : TransactionType.EXPENSE;
+        // Bank files have no category: suggest one from the description (#7).
         String category = "";
-        if (type == TransactionType.EXPENSE) {
+        boolean suggested = false;
+        if (hardProblems.isEmpty()) {
+            category = categorySuggestions.suggest(type, description).category();
+            suggested = true;
+        }
+        if (type == TransactionType.EXPENSE && category.isEmpty()) {
             fixableProblems.add("Bitte Kategorie wählen");
         }
 
@@ -167,7 +180,8 @@ public class CsvImportService {
                 type,
                 category,
                 problems.isEmpty() ? null : String.join("; ", problems),
-                hardProblems.isEmpty() && !fixableProblems.isEmpty()
+                hardProblems.isEmpty() && !fixableProblems.isEmpty(),
+                suggested
         );
     }
 

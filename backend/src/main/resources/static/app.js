@@ -533,7 +533,58 @@ async function loadCategories() {
     }
 }
 
-transactionType.addEventListener("change", fillCategoryOptions);
+// ---------- Category suggestion (#7) ----------
+// While the user types a description, the server suggests a category. The
+// suggestion is marked as such and only fills the field while the user has not
+// chosen a category by hand.
+const transactionDescription = document.querySelector("#transaction-description");
+const categorySuggestionHint = document.querySelector("#transaction-category-suggestion");
+let categoryChosenByUser = false;
+let suggestionTimer = null;
+
+function clearCategorySuggestion() {
+    categorySuggestionHint.hidden = true;
+    categorySuggestionHint.textContent = "";
+}
+
+async function suggestTransactionCategory() {
+    const description = transactionDescription.value.trim();
+    if (categoryChosenByUser || description === "") {
+        if (description === "" && !categoryChosenByUser) {
+            transactionCategory.value = "";
+            clearCategorySuggestion();
+        }
+        return;
+    }
+    try {
+        const params = new URLSearchParams({ type: transactionType.value, description });
+        const suggestion = await request(`/api/categories/suggestion?${params}`);
+        if (categoryChosenByUser || transactionDescription.value.trim() !== description) return;
+        transactionCategory.value = suggestion.category;
+        categorySuggestionHint.textContent = suggestion.source === "LEARNED"
+            ? `Vorschlag: „${suggestion.category}“, wie bei deiner letzten Buchung mit dieser Beschreibung. Du kannst ihn ändern.`
+            : `Vorschlag: „${suggestion.category}“ anhand der Beschreibung. Du kannst ihn ändern.`;
+        categorySuggestionHint.hidden = false;
+    } catch {
+        clearCategorySuggestion();
+    }
+}
+
+transactionDescription.addEventListener("input", () => {
+    clearTimeout(suggestionTimer);
+    suggestionTimer = setTimeout(suggestTransactionCategory, 300);
+});
+transactionCategory.addEventListener("change", () => {
+    categoryChosenByUser = transactionCategory.value !== "";
+    clearCategorySuggestion();
+});
+
+transactionType.addEventListener("change", () => {
+    fillCategoryOptions();
+    categoryChosenByUser = false;
+    clearCategorySuggestion();
+    suggestTransactionCategory();
+});
 recurringType.addEventListener("change", () => fillRecurringCategoryOptions());
 
 function editTransaction(transaction) {
@@ -544,6 +595,8 @@ function editTransaction(transaction) {
     // Set the type first so that the matching category list is shown.
     transactionType.value = transaction.type;
     fillCategorySelect(transactionCategory, transaction.type, transaction.type === "INCOME", transaction.category || "");
+    categoryChosenByUser = true;
+    clearCategorySuggestion();
     document.querySelector("#transaction-date").value = transaction.transactionDate;
     transactionSubmit.textContent = "Änderungen speichern";
     transactionCancel.hidden = false;
@@ -554,6 +607,8 @@ function resetTransactionForm() {
     transactionForm.reset();
     clearFieldErrors(transactionForm);
     fillCategoryOptions();
+    categoryChosenByUser = false;
+    clearCategorySuggestion();
     transactionId.value = "";
     document.querySelector("#transaction-date").value = localDate;
     transactionSubmit.textContent = "Buchung speichern";
@@ -1063,7 +1118,8 @@ function renderPreview(rows) {
             hint,
             hardProblem: row.problem !== null && !row.fixable,
             typeProblem: row.fixable && row.problem.includes("Art „"),
-            typeTouched: false
+            typeTouched: false,
+            categoryTouched: false
         };
         state.categorySelect.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
         categoryCell.append(state.categorySelect);
@@ -1072,12 +1128,18 @@ function renderPreview(rows) {
             state.typeTouched = true;
             const replacement = categorySelectFor(typeSelect.value, "");
             replacement.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
-            replacement.addEventListener("change", () => updatePreviewRow(state, true));
+            replacement.addEventListener("change", () => {
+                state.categoryTouched = true;
+                updatePreviewRow(state, true);
+            });
             state.categorySelect.replaceWith(replacement);
             state.categorySelect = replacement;
             updatePreviewRow(state, true);
         });
-        state.categorySelect.addEventListener("change", () => updatePreviewRow(state, true));
+        state.categorySelect.addEventListener("change", () => {
+            state.categoryTouched = true;
+            updatePreviewRow(state, true);
+        });
         checkbox.addEventListener("change", updateImportSummary);
 
         const checkboxCell = el("td");
@@ -1121,7 +1183,10 @@ function updatePreviewRow(state, changedByUser) {
     else if (changedByUser || state.row.problem === null) state.checkbox.checked = true;
     state.tr.classList.toggle("invalid", !ready);
     state.hint.className = ready ? "ok" : "problem";
-    state.hint.textContent = ready ? "Bereit" : (state.row.problem ?? "Bitte Kategorie wählen");
+    const suggestedNote = state.row.suggested && !state.categoryTouched && state.categorySelect.value !== ""
+        ? " · Kategorie vorgeschlagen"
+        : "";
+    state.hint.textContent = ready ? `Bereit${suggestedNote}` : (state.row.problem ?? "Bitte Kategorie wählen");
     updateImportSummary();
 }
 
