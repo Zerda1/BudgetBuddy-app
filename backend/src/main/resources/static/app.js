@@ -33,7 +33,6 @@ const savingsCancel = document.querySelector("#savings-cancel");
 const balanceValue = document.querySelector("#balance-value");
 const balanceNote = document.querySelector("#balance-note");
 const balanceLabel = document.querySelector("#balance-label");
-const balanceStart = document.querySelector("#balance-start");
 const balanceHistoryCard = document.querySelector("#balance-history-card");
 const balanceHistory = document.querySelector("#balance-history");
 const trendChart = document.querySelector("#trend-chart");
@@ -767,12 +766,6 @@ function renderOccurrences(list, occurrences, emptyText) {
     });
 }
 
-// "2026-01-01" -> "2025-12-31".
-function previousDay(iso) {
-    const date = new Date(`${iso}T00:00`);
-    date.setDate(date.getDate() - 1);
-    return isoDate(date);
-}
 
 // Table with start and end balance per month, shown for periods longer than one month.
 function renderBalanceHistory(months) {
@@ -810,7 +803,6 @@ async function loadOverview() {
         balanceLabel.textContent = isMonth
             ? "Geschätzter Kontostand am Monatsende"
             : "Geschätzter Kontostand am Ende des Zeitraums";
-        balanceStart.textContent = "";
         if (!overview.hasOpeningBalance) {
             balanceValue.textContent = "–";
             balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trag ihn gleich hier darunter ein.";
@@ -819,15 +811,7 @@ async function loadOverview() {
             balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
         } else {
             balanceValue.textContent = currency.format(overview.estimatedBalance);
-            balanceNote.textContent = isMonth
-                ? `Ende ${periodLabel()} · Startsaldo ab ${formatDate(overview.openingDate)}`
-                : `Stand ${formatDate(overview.to)} · Startsaldo ab ${formatDate(overview.openingDate)}`;
-            // The start comes from the continuous calculation: the end of the day before.
-            if (overview.startBalance !== null) {
-                balanceStart.textContent = isMonth
-                    ? `Monatsanfang: ${currency.format(overview.startBalance)} (Endstand ${formatMonth(previousDay(overview.from))})`
-                    : `Beginn ${formatDate(overview.from)}: ${currency.format(overview.startBalance)}`;
-            }
+            balanceNote.textContent = "";
         }
         renderBalanceHistory(overview.months);
         renderKpis(overview);
