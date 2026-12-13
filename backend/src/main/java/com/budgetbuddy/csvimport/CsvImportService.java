@@ -2,7 +2,6 @@ package com.budgetbuddy.csvimport;
 
 import com.budgetbuddy.common.FieldValidationException;
 import com.budgetbuddy.common.MoneyRules;
-import com.budgetbuddy.recurring.TransactionCategories;
 import com.budgetbuddy.recurring.TransactionRequest;
 import com.budgetbuddy.recurring.TransactionService;
 import com.budgetbuddy.recurring.TransactionType;
@@ -154,22 +153,9 @@ public class CsvImportService {
         TransactionType type = signedAmount != null && signedAmount.signum() > 0
                 ? TransactionType.INCOME
                 : TransactionType.EXPENSE;
-        if (mapping.type() != null) {
-            String typeText = cell(row, mapping.type());
-            Optional<Boolean> income = CsvValueParser.parseIncome(typeText);
-            if (income.isPresent()) {
-                type = income.get() ? TransactionType.INCOME : TransactionType.EXPENSE;
-            } else {
-                fixableProblems.add("Art „" + typeText + "“ nicht erkannt, bitte wählen");
-            }
-        }
-
-        String categoryText = mapping.category() == null ? "" : cell(row, mapping.category());
-        String category = matchCategory(type, categoryText);
-        if (type == TransactionType.EXPENSE && category.isEmpty()) {
-            fixableProblems.add(categoryText.isEmpty()
-                    ? "Bitte Kategorie wählen"
-                    : "Kategorie „" + categoryText + "“ nicht in der Liste, bitte wählen");
+        String category = "";
+        if (type == TransactionType.EXPENSE) {
+            fixableProblems.add("Bitte Kategorie wählen");
         }
 
         List<String> problems = new ArrayList<>(hardProblems);
@@ -184,14 +170,6 @@ public class CsvImportService {
                 problems.isEmpty() ? null : String.join("; ", problems),
                 hardProblems.isEmpty() && !fixableProblems.isEmpty()
         );
-    }
-
-    /** Finds the category in the list for the type, ignoring case; empty if not found. */
-    private String matchCategory(TransactionType type, String value) {
-        List<String> allowed = type == TransactionType.EXPENSE
-                ? TransactionCategories.EXPENSE
-                : TransactionCategories.INCOME;
-        return allowed.stream().filter(name -> name.equalsIgnoreCase(value.trim())).findFirst().orElse("");
     }
 
     private boolean fitsMoneyRules(BigDecimal amount) {
