@@ -660,3 +660,4 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
 /* Hints (#8) */
 .insight.warning .item-title::before { content: "▲ "; color: var(--color-warning); }
 .insights-list .item-meta { white-space: normal; }
+.insights-list li { flex-direction: column; align-items: flex-start; }

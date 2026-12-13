@@ -28,7 +28,7 @@
                 <li><a class="nav-link" href="#sparziele" data-view="sparziele">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Sparziele</a></li>
                 <li><a class="nav-link" href="#import" data-view="import">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV-Import</a></li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Import</a></li>
             </ul>
         </nav>
         <p class="sidebar-note">Alle Werte sind Schätzungen auf Basis deiner Angaben – kein Live-Kontostand deiner Bank.</p>
@@ -274,13 +274,13 @@
         </section>
 
         <!-- CSV-Import -->
-        <section id="view-import" class="view" data-title="CSV-Import" data-eyebrow="Mehrere Buchungen auf einmal" aria-labelledby="import-heading" hidden>
+        <section id="view-import" class="view" data-title="Import" data-eyebrow="Mehrere Buchungen auf einmal: CSV-Datei oder PDF-Kontoauszug" aria-labelledby="import-heading" hidden>
             <article class="card">
                 <h2 id="import-heading" class="card-title">1. Datei auswählen</h2>
                 <form id="import-file-form" class="form" novalidate>
                     <div class="field">
-                        <label for="import-file">CSV-Datei</label>
-                        <input id="import-file" name="file" type="file" accept=".csv,.txt,text/csv" required aria-describedby="import-file-error">
+                        <label for="import-file">CSV-Datei oder PDF-Kontoauszug</label>
+                        <input id="import-file" name="file" type="file" accept=".csv,.txt,text/csv,.pdf,application/pdf" required aria-describedby="import-file-error">
                         <p id="import-file-error" class="field-error" hidden></p>
                     </div>
                     <div class="button-row">
@@ -288,7 +288,9 @@
                     </div>
                 </form>
                 <p id="import-message" class="message" role="status" aria-live="polite"></p>
-                <p class="hint">Die erste Zeile muss die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
+                <p class="hint">CSV: Die erste Zeile muss die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab.</p>
+                <p class="hint">PDF: Nur Kontoauszüge mit Text, keine Scans. Erkannt werden Zeilen mit Datum am Anfang und Betrag am Ende. Falsch erkannte Zeilen wählst du in Schritt 3 einfach ab.</p>
+                <p class="hint">Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
             </article>
 
             <article id="import-mapping-card" class="card" aria-labelledby="import-mapping-heading" hidden>

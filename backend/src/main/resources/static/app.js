@@ -1033,7 +1033,7 @@ async function loadInsights() {
     }
 }
 
-// ---------- CSV import (#14) ----------
+// ---------- CSV import (#14) and PDF import (#15) ----------
 // Step 1 reads the file on the server, step 2 maps columns and asks the server
 // to check every row, step 3 shows the preview; only confirmed rows are saved.
 
@@ -1078,7 +1078,7 @@ importFileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const file = importFile.files[0];
     if (!file) {
-        showFieldErrors(importFileForm, "import", { file: "Bitte wähle eine CSV-Datei aus." });
+        showFieldErrors(importFileForm, "import", { file: "Bitte wähle eine CSV- oder PDF-Datei aus." });
         return;
     }
     if (file.size > MAX_IMPORT_BYTES) {
@@ -1092,7 +1092,9 @@ importFileForm.addEventListener("submit", async (event) => {
     const body = new FormData();
     body.append("file", file);
     try {
-        importData = await request("/api/imports/csv", { method: "POST", body });
+        // PDF statements (#15) are read into the same columns and rows as a CSV file.
+        const isPdf = file.name.toLowerCase().endsWith(".pdf");
+        importData = await request(isPdf ? "/api/imports/pdf" : "/api/imports/csv", { method: "POST", body });
         renderMapping();
         await checkImport();
     } catch (error) {
