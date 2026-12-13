@@ -35,6 +35,7 @@ const balanceValue = document.querySelector("#balance-value");
 const balanceNote = document.querySelector("#balance-note");
 const balanceLabel = document.querySelector("#balance-label");
 const balanceStart = document.querySelector("#balance-start");
+const balanceProjected = document.querySelector("#balance-projected");
 const balanceHistoryCard = document.querySelector("#balance-history-card");
 const balanceHistory = document.querySelector("#balance-history");
 const flowChart = document.querySelector("#flow-chart");
@@ -305,6 +306,8 @@ function showView() {
         if (link.dataset.view === name) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
     });
+    // The period only applies to the overview and the booking list.
+    document.querySelector("#period-picker").hidden = !("period" in active.dataset);
     document.querySelector("#page-title").textContent = active.dataset.title;
     document.querySelector("#page-eyebrow").textContent = active.dataset.eyebrow;
     document.title = `BudgetBuddy – ${active.dataset.title}`;
@@ -323,11 +326,23 @@ function showMessage(element, text, isError = false) {
 }
 
 async function request(url, options) {
-    const response = await fetch(url, options);
+    let response;
+    try {
+        response = await fetch(url, options);
+    } catch {
+        const error = new Error("BudgetBuddy ist gerade nicht erreichbar. Läuft der Server noch?");
+        error.fieldErrors = {};
+        throw error;
+    }
     const bodyText = await response.text();
-    const body = bodyText ? JSON.parse(bodyText) : null;
+    let body = null;
+    try {
+        body = bodyText ? JSON.parse(bodyText) : null;
+    } catch {
+        // Not JSON, e.g. an error page: fall back to the general message below.
+    }
     if (!response.ok) {
-        const error = new Error(body?.detail ?? "Die Anfrage ist fehlgeschlagen.");
+        const error = new Error(body?.detail ?? "Die Anfrage ist fehlgeschlagen. Bitte versuche es noch einmal.");
         error.fieldErrors = body?.errors ?? {};
         throw error;
     }
@@ -375,7 +390,9 @@ function validationText(input) {
         return input.tagName === "SELECT" ? "Bitte wähle eine Option." : "Bitte fülle dieses Feld aus.";
     }
     if (validity.badInput) return "Bitte gib eine gültige Zahl ein.";
-    if (validity.rangeUnderflow) return "Der Betrag muss größer als 0 sein.";
+    if (validity.rangeUnderflow) {
+        return input.min === "0" ? "Der Betrag darf nicht negativ sein." : "Der Betrag muss größer als 0 sein.";
+    }
     if (validity.stepMismatch) return "Höchstens 2 Stellen nach dem Komma.";
     return input.validationMessage;
 }
@@ -464,8 +481,8 @@ function renderFlowChart(overview) {
     flowChart.replaceChildren();
 
     const legend = el("ul", "legend");
-    const done = el("li"); done.append(el("span", "swatch"), "abgeschlossen");
-    const planned = el("li"); planned.append(el("span", "swatch planned"), "geplant");
+    const done = el("li"); done.append(el("span", "swatch"), "gebucht");
+    const planned = el("li"); planned.append(el("span", "swatch planned"), "noch offen");
     legend.append(done, planned);
     flowChart.append(legend);
 
@@ -477,36 +494,30 @@ function renderFlowChart(overview) {
         track.setAttribute("role", "img");
         track.setAttribute(
             "aria-label",
-            `${row.label}: ${currency.format(row.completed)} abgeschlossen, ${currency.format(row.planned)} geplant`
+            `${row.label}: ${currency.format(row.completed)} gebucht, ${currency.format(row.planned)} noch offen`
         );
-        [["bar", row.completed, "abgeschlossen"], ["bar planned", row.planned, "geplant"]].forEach(([cls, value, text]) => {
+        [["bar", row.completed, "gebucht"], ["bar planned", row.planned, "noch offen"]].forEach(([cls, value, text]) => {
             if (value <= 0) return;
             const bar = el("span", cls);
             bar.style.width = `${(value / max) * 100}%`;
             bar.title = `${row.label} ${text}: ${currency.format(value)}`;
             track.append(bar);
         });
-        const sub = el("p", "bar-sub", `${currency.format(row.completed)} abgeschlossen · ${currency.format(row.planned)} geplant`);
+        const sub = el("p", "bar-sub", `${currency.format(row.completed)} gebucht · ${currency.format(row.planned)} noch offen`);
         wrapper.append(head, track, sub);
         flowChart.append(wrapper);
     });
 }
 
-// One bar per expense category, largest first.
-function renderCategoryChart(transactions) {
-    const totals = new Map();
-    transactions
-        .filter((transaction) => transaction.type === "EXPENSE")
-        .forEach((transaction) => {
-            const name = transaction.category || "Ohne Kategorie";
-            totals.set(name, (totals.get(name) ?? 0) + Number(transaction.amount));
-        });
+// One bar per expense category, largest first. The server sums all paid
+// expenses of the period, one-time bookings and fixed costs together.
+function renderCategoryChart(categoryTotals) {
     categoryChart.replaceChildren();
-    if (totals.size === 0) {
-        categoryChart.append(el("p", "hint", `Noch keine einmaligen Ausgaben in ${period.mode === "month" ? "diesem Monat" : "diesem Zeitraum"}. Erfasse sie unter „Buchungen“.`));
+    if (categoryTotals.length === 0) {
+        categoryChart.append(el("p", "hint", `Noch keine bezahlten Ausgaben in ${periodThis()}. Erfasse sie unter „Buchungen“.`));
         return;
     }
-    const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+    const sorted = categoryTotals.map((total) => [total.category, Number(total.amount)]);
     const sum = sorted.reduce((total, [, value]) => total + value, 0);
     const max = sorted[0][1];
     sorted.forEach(([name, value]) => {
@@ -597,8 +608,12 @@ function renderOccurrences(list, occurrences, emptyText) {
                 await request(`/api/recurring-items/${occurrence.recurringItemId}/occurrences/${occurrence.date}/complete`, {
                     method: "POST"
                 });
-                showMessage(overviewMessage, "Fälligkeit als abgeschlossen erfasst.");
-                await Promise.all([loadOverview(), loadRecurringItems()]);
+                await Promise.all([loadOverview(), loadRecurringItems(), loadTransactions()]);
+                // After reloading, because loading the overview resets its message.
+                showMessage(
+                    overviewMessage,
+                    `„${occurrence.description}“ als ${occurrence.type === "INCOME" ? "erhalten" : "bezahlt"} gebucht. Du findest es unter „Buchungen“ und kannst es dort rückgängig machen.`
+                );
             } catch (error) {
                 showMessage(overviewMessage, error.message, true);
                 button.disabled = false;
@@ -654,6 +669,7 @@ async function loadOverview() {
             ? "Geschätzter Kontostand am Monatsende"
             : "Geschätzter Kontostand am Ende des Zeitraums";
         balanceStart.textContent = "";
+        balanceProjected.textContent = "";
         if (!overview.hasOpeningBalance) {
             balanceValue.textContent = "–";
             balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trag ihn gleich hier darunter ein.";
@@ -671,15 +687,20 @@ async function loadOverview() {
                     ? `Monatsanfang: ${currency.format(overview.startBalance)} (Endstand ${formatMonth(previousDay(overview.from))})`
                     : `Beginn ${formatDate(overview.from)}: ${currency.format(overview.startBalance)}`;
             }
+            // Only worth a line when something is still open in the period.
+            if (overview.projectedBalance !== null && Number(overview.projectedBalance) !== Number(overview.estimatedBalance)) {
+                balanceProjected.textContent = `Voraussichtlich ${currency.format(overview.projectedBalance)}, wenn alle offenen Fälligkeiten gebucht sind`;
+            }
         }
         renderBalanceHistory(overview.months);
-        addSummaryValue("Einnahmen abgeschlossen", currency.format(overview.completedIncome));
-        addSummaryValue("Ausgaben abgeschlossen", currency.format(overview.completedExpenses));
-        addSummaryValue(isMonth ? "Saldo im Monat" : "Saldo im Zeitraum", currency.format(overview.completedNet));
-        addSummaryValue("Geplante Einnahmen", currency.format(overview.plannedIncome));
-        addSummaryValue("Geplante Ausgaben", currency.format(overview.plannedExpenses));
-        addSummaryValue("Geplant verbleibend", currency.format(overview.plannedRemaining));
+        addSummaryValue("Einnahmen gebucht", currency.format(overview.completedIncome));
+        addSummaryValue("Ausgaben gebucht", currency.format(overview.completedExpenses));
+        addSummaryValue("Saldo bisher", currency.format(overview.completedNet));
+        addSummaryValue("Einnahmen noch offen", currency.format(overview.plannedIncome));
+        addSummaryValue("Ausgaben noch offen", currency.format(overview.plannedExpenses));
+        addSummaryValue("Saldo inkl. offener", currency.format(overview.plannedRemaining));
         renderFlowChart(overview);
+        renderCategoryChart(overview.expensesByCategory);
         showMessage(
             overviewMessage,
             overview.hasMonthlyData
@@ -689,9 +710,10 @@ async function loadOverview() {
         if (overview.savingsMonthlyNeeded !== null) {
             showMessage(
                 savingsStatus,
-                overview.savingsCovered
-                    ? `Das geplant Verbleibende deckt die Sparrate für deine Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`
-                    : `Das geplant Verbleibende reicht nicht für die Sparrate deiner Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`,
+                `Im ${periodLabel()} bleiben voraussichtlich ${currency.format(overview.plannedRemaining)} übrig. `
+                + (overview.savingsCovered
+                    ? `Das reicht für die Sparrate deiner Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`
+                    : `Das reicht nicht für die Sparrate deiner Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`),
                 !overview.savingsCovered
             );
             savingsStatus.hidden = false;
@@ -829,7 +851,6 @@ async function loadTransactions() {
     try {
         const transactions = await request(`/api/transactions?${periodQuery()}`);
         transactionList.replaceChildren();
-        renderCategoryChart(transactions);
         if (transactions.length === 0) {
             transactionList.append(emptyItem(`Für ${periodThis()} gibt es noch keine einzelnen Buchungen.`));
             return;
@@ -841,8 +862,17 @@ async function loadTransactions() {
             const meta = [formatDate(transaction.transactionDate), transaction.description ? transaction.category : "", typeLabel(transaction.type)]
                 .filter((part) => part)
                 .join(" · ");
-            row.append(itemMain(title, meta), amountElement(transaction.amount, transaction.type));
+            const main = itemMain(title, meta);
+            row.append(main, amountElement(transaction.amount, transaction.type));
             const actions = el("div", "item-actions");
+            if (transaction.recurringItemId !== null) {
+                // A paid occurrence belongs to its recurring item: it can only be undone.
+                main.querySelector(".item-title").append(" ", el("span", "tag", "wiederkehrend"));
+                actions.append(makeButton("Rückgängig", () => undoOccurrence(transaction)));
+                row.append(actions);
+                transactionList.append(row);
+                return;
+            }
             actions.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
             actions.append(makeButton("Löschen", async () => {
                 const name = transaction.description || transaction.category || "diese Buchung";
@@ -858,6 +888,21 @@ async function loadTransactions() {
             row.append(actions);
             transactionList.append(row);
         });
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    }
+}
+
+// Takes back "received" or "paid": the booking is removed and the occurrence is open again.
+async function undoOccurrence(transaction) {
+    const what = transaction.type === "INCOME" ? "erhalten" : "bezahlt";
+    if (!window.confirm(`„${transaction.description}“ vom ${formatDate(transaction.occurrenceDate)} doch nicht ${what}? Die Fälligkeit ist dann wieder offen.`)) return;
+    try {
+        await request(`/api/recurring-items/${transaction.recurringItemId}/occurrences/${transaction.occurrenceDate}/complete`, {
+            method: "DELETE"
+        });
+        showMessage(transactionMessage, `„${transaction.description}“ ist wieder offen.`);
+        await Promise.all([loadTransactions(), loadOverview(), loadRecurringItems()]);
     } catch (error) {
         showMessage(transactionMessage, error.message, true);
     }
@@ -955,11 +1000,11 @@ async function loadRecurringItems() {
                 }
             }));
             actions.append(makeButton("Löschen", async () => {
-                if (!window.confirm(`Möchtest du „${item.description}“ wirklich löschen?`)) return;
+                if (!window.confirm(`Möchtest du „${item.description}“ wirklich löschen? Bereits bezahlte Monate bleiben als Buchungen erhalten.`)) return;
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
                     showMessage(recurringMessage, "Wiederkehrende Position gelöscht.");
-                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                    await Promise.all([loadRecurringItems(), loadOverview(), loadTransactions()]);
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }
@@ -1009,6 +1054,7 @@ function editSavingsGoal(goal) {
     document.querySelector("#savings-name").value = goal.name;
     document.querySelector("#savings-amount").value = goal.targetAmount;
     document.querySelector("#savings-date").value = goal.targetDate;
+    document.querySelector("#savings-saved").value = goal.savedAmount;
     savingsSubmit.textContent = "Änderungen speichern";
     savingsCancel.hidden = false;
     savingsForm.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1026,7 +1072,14 @@ function renderSavingsGoal(goal) {
     const card = el("li", "goal-card");
     const head = el("div", "goal-head");
     const title = el("div");
-    title.append(el("h3", "", goal.name), el("p", "hint", goal.reached ? "Ziel erreicht!" : `Ziel bis ${formatDate(goal.targetDate)}`));
+    const overdue = !goal.reached && goal.targetDate < localDate;
+    title.append(el("h3", "", goal.name), el(
+        "p",
+        overdue ? "hint warning" : "hint",
+        goal.reached ? "Ziel erreicht!" : overdue
+            ? `Zieldatum ${formatDate(goal.targetDate)} ist vorbei. Unter „Bearbeiten“ kannst du ein neues Datum setzen.`
+            : `Ziel bis ${formatDate(goal.targetDate)}`
+    ));
     head.append(progressRing(goal.progressPercent, goal.reached), title);
 
     const amounts = el("p", "goal-amounts");
@@ -1133,7 +1186,9 @@ savingsForm.addEventListener("submit", async (event) => {
     const payload = {
         name: document.querySelector("#savings-name").value,
         targetAmount: document.querySelector("#savings-amount").value,
-        targetDate: document.querySelector("#savings-date").value
+        targetDate: document.querySelector("#savings-date").value,
+        // Empty means "keep as it is" (or 0 for a new goal).
+        savedAmount: document.querySelector("#savings-saved").value || null
     };
 
     try {

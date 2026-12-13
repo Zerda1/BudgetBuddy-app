@@ -40,7 +40,7 @@
                 <p class="eyebrow" id="page-eyebrow">Dein Finanzüberblick</p>
                 <h1 id="page-title">Übersicht</h1>
             </div>
-            <div class="month-picker" role="group" aria-labelledby="month-picker-label">
+            <div id="period-picker" class="month-picker" role="group" aria-labelledby="month-picker-label">
                 <span id="month-picker-label">Zeitraum</span>
                 <div class="month-controls">
                     <select id="period-mode" aria-label="Art des Zeitraums">
@@ -82,7 +82,7 @@
         </header>
 
         <!-- Übersicht -->
-        <section id="view-uebersicht" class="view" data-title="Übersicht" data-eyebrow="Dein Finanzüberblick" aria-labelledby="overview-heading">
+        <section id="view-uebersicht" class="view" data-period data-title="Übersicht" data-eyebrow="Dein Finanzüberblick" aria-labelledby="overview-heading">
             <h2 id="overview-heading" class="visually-hidden">Monatsübersicht</h2>
             <p id="overview-message" class="message" role="status" aria-live="polite"></p>
 
@@ -92,6 +92,7 @@
                     <p id="balance-value" class="hero-value" aria-live="polite">–</p>
                     <p id="balance-note" class="hero-note"></p>
                     <p id="balance-start" class="hero-note"></p>
+                    <p id="balance-projected" class="hero-projected"></p>
                 </div>
                 <dl id="overview-values" class="hero-stats"></dl>
 
@@ -148,12 +149,12 @@
             <div class="grid grid-2">
                 <article class="card">
                     <h3>Einnahmen und Ausgaben</h3>
-                    <p class="card-meta">Abgeschlossen und noch geplant im <span class="period-name">ausgewählten Monat</span></p>
+                    <p class="card-meta">Schon gebucht und noch offen im <span class="period-name">ausgewählten Monat</span></p>
                     <div id="flow-chart" class="chart"></div>
                 </article>
                 <article class="card">
                     <h3>Ausgaben nach Kategorie</h3>
-                    <p class="card-meta">Einmalige Ausgaben im <span class="period-name">ausgewählten Monat</span></p>
+                    <p class="card-meta">Alle bezahlten Ausgaben im <span class="period-name">ausgewählten Monat</span>, auch Fixkosten</p>
                     <div id="category-chart" class="chart"></div>
                 </article>
             </div>
@@ -164,7 +165,7 @@
                     <ul id="planned-list" class="item-list"></ul>
                     <div id="overdue-section" class="overdue" hidden>
                         <h4>Überfällig aus früheren Monaten</h4>
-                        <p class="hint">Diese Fälligkeiten liegen vor dem <span class="period-name">ausgewählten Monat</span> und sind noch offen. Sie zählen nicht zu „Geplant verbleibend“.</p>
+                        <p class="hint">Diese Fälligkeiten liegen vor dem <span class="period-name">ausgewählten Monat</span> und sind noch offen. Sie sind im voraussichtlichen Kontostand nicht enthalten. Markiere sie, sobald das Geld geflossen ist.</p>
                         <ul id="overdue-list" class="item-list"></ul>
                     </div>
                 </article>
@@ -176,11 +177,19 @@
                     </article>
                 </div>
             </div>
-            <p class="hint">„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben im ausgewählten Zeitraum. Der Kontostand wird fortlaufend ab deinem Startsaldo berechnet: Der Endstand eines Monats ist der Anfangsstand des nächsten, auch über den Jahreswechsel. Der Zeitraum ändert nur, was angezeigt wird.</p>
+            <details class="explain">
+                <summary>Wie wird gerechnet?</summary>
+                <ul>
+                    <li><strong>Kontostand:</strong> Startsaldo plus alle Einnahmen minus alle Ausgaben, die seit dem Startsaldo-Datum gebucht sind. Der Endstand eines Monats ist der Anfangsstand des nächsten, auch über den Jahreswechsel.</li>
+                    <li><strong>Noch offen:</strong> wiederkehrende Einnahmen und Fixkosten im ausgewählten Zeitraum, die du noch nicht als erhalten oder bezahlt markiert hast.</li>
+                    <li><strong>Voraussichtlich:</strong> Kontostand plus offene Einnahmen minus offene Ausgaben.</li>
+                    <li>Der Zeitraum oben rechts ändert nur, was angezeigt wird, nicht die Berechnung.</li>
+                </ul>
+            </details>
         </section>
 
         <!-- Buchungen -->
-        <section id="view-buchungen" class="view" data-title="Buchungen" data-eyebrow="Einmalige Einnahmen und Ausgaben" aria-labelledby="transaction-heading" hidden>
+        <section id="view-buchungen" class="view" data-period data-title="Buchungen" data-eyebrow="Einnahmen und Ausgaben" aria-labelledby="transaction-heading" hidden>
             <div class="grid grid-form">
                 <article class="card">
                     <h2 id="transaction-heading" class="card-title">Buchung erfassen</h2>
@@ -192,6 +201,11 @@
                                 <option value="EXPENSE">Ausgabe</option>
                                 <option value="INCOME">Einnahme</option>
                             </select>
+                        </div>
+                        <div class="field">
+                            <label for="transaction-description">Beschreibung (optional)</label>
+                            <input id="transaction-description" name="description" maxlength="255" placeholder="z. B. Billa, Kino, Taschengeld" autocomplete="off" aria-describedby="transaction-description-error">
+                            <p id="transaction-description-error" class="field-error" hidden></p>
                         </div>
                         <div class="field">
                             <label for="transaction-amount">Betrag in Euro</label>
@@ -209,11 +223,6 @@
                             <input id="transaction-date" name="transactionDate" type="date" required aria-describedby="transaction-transactionDate-error">
                             <p id="transaction-transactionDate-error" class="field-error" hidden></p>
                         </div>
-                        <div class="field">
-                            <label for="transaction-description">Beschreibung (optional)</label>
-                            <input id="transaction-description" name="description" maxlength="255" aria-describedby="transaction-description-error">
-                            <p id="transaction-description-error" class="field-error" hidden></p>
-                        </div>
                         <div class="button-row">
                             <button id="transaction-submit" class="btn btn-accent" type="submit">Buchung speichern</button>
                             <button id="transaction-cancel" class="btn btn-outline" type="button" hidden>Bearbeitung abbrechen</button>
@@ -223,6 +232,7 @@
                 </article>
                 <article class="card">
                     <h3>Buchungen im <span class="period-name">ausgewählten Monat</span></h3>
+                    <p class="card-meta">Bezahlte Fixkosten und erhaltene regelmäßige Einnahmen erscheinen hier automatisch, sobald du sie in der Übersicht markierst.</p>
                     <ul id="transaction-list" class="item-list"></ul>
                 </article>
             </div>
@@ -243,6 +253,11 @@
                             </select>
                         </div>
                         <div class="field">
+                            <label for="recurring-description">Beschreibung</label>
+                            <input id="recurring-description" name="description" maxlength="255" required placeholder="z. B. Miete, Gehalt, Handyvertrag" autocomplete="off" aria-describedby="recurring-description-error">
+                            <p id="recurring-description-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
                             <label for="recurring-amount">Betrag in Euro</label>
                             <input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required aria-describedby="recurring-amount-error">
                             <p id="recurring-amount-error" class="field-error" hidden></p>
@@ -253,14 +268,9 @@
                             <p id="recurring-category-error" class="field-error" hidden></p>
                         </div>
                         <div class="field">
-                            <label for="recurring-date">Nächste Fälligkeit</label>
+                            <label for="recurring-date">Nächste Fälligkeit (wiederholt sich monatlich)</label>
                             <input id="recurring-date" name="nextOccurrenceDate" type="date" required aria-describedby="recurring-nextOccurrenceDate-error">
                             <p id="recurring-nextOccurrenceDate-error" class="field-error" hidden></p>
-                        </div>
-                        <div class="field">
-                            <label for="recurring-description">Beschreibung</label>
-                            <input id="recurring-description" name="description" maxlength="255" required aria-describedby="recurring-description-error">
-                            <p id="recurring-description-error" class="field-error" hidden></p>
                         </div>
                         <div class="button-row">
                             <button id="recurring-submit" class="btn btn-accent" type="submit">Monatliche Position anlegen</button>
@@ -297,6 +307,12 @@
                             <label for="savings-date">Zieldatum</label>
                             <input id="savings-date" name="targetDate" type="date" required aria-describedby="savings-targetDate-error">
                             <p id="savings-targetDate-error" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="savings-saved">Bereits gespart in Euro (optional)</label>
+                            <input id="savings-saved" name="savedAmount" type="number" min="0" step="0.01" aria-describedby="savings-savedAmount-error savings-saved-hint">
+                            <p id="savings-saved-hint" class="hint">Beim Bearbeiten kannst du hier auch eine falsche Einzahlung korrigieren.</p>
+                            <p id="savings-savedAmount-error" class="field-error" hidden></p>
                         </div>
                         <div class="button-row">
                             <button id="savings-submit" class="btn btn-accent" type="submit">Sparziel anlegen</button>

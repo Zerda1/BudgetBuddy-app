@@ -682,3 +682,31 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
 /* Category suggestion (#7) */
 .hint.suggestion { color: var(--color-primary); }
 .hint.suggestion[hidden] { display: none; }
+
+/* ---------- Review: projected balance, explanation, overdue goals ---------- */
+
+.hero-projected {
+    margin-top: var(--space-2);
+    font: var(--text-small);
+    color: var(--color-text-inverse);
+}
+.hero-projected:empty { display: none; }
+
+.explain {
+    margin-top: var(--space-6);
+    font: var(--text-small);
+    color: var(--color-text-muted);
+}
+.explain summary {
+    cursor: pointer;
+    color: var(--color-primary);
+    width: fit-content;
+}
+.explain ul {
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-6);
+    display: grid;
+    gap: var(--space-1);
+}
+
+.hint.warning { color: var(--color-danger); }
