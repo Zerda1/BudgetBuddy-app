@@ -1,12 +1,12 @@
 package com.budgetbuddy.recurring;
 
 import com.budgetbuddy.category.CategorySuggestionService;
+import com.budgetbuddy.common.Period;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.YearMonth;
 import java.util.List;
 
 @Service
@@ -24,11 +24,11 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<CompletedTransactionResponse> list(YearMonth month) {
+    public List<CompletedTransactionResponse> list(Period period) {
         return transactions
                 .findByRecurringItemIdIsNullAndTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDesc(
-                        month.atDay(1),
-                        month.plusMonths(1).atDay(1)
+                        period.from(),
+                        period.endExclusive()
                 )
                 .stream()
                 .map(CompletedTransactionResponse::from)
