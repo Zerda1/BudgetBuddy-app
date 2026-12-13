@@ -1,5 +1,7 @@
 package com.budgetbuddy.csvimport;
 
+import com.budgetbuddy.common.DescriptionRules;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +16,6 @@ final class BankPresets {
     static final String BANK_AUSTRIA = "Bank Austria";
     static final String RAIFFEISEN = "Raiffeisen";
     static final String DESCRIPTION_COLUMN = "Beschreibung";
-    static final int MAX_DESCRIPTION = 160;
 
     private static final List<String> RAIFFEISEN_COLUMNS =
             List.of("Buchungsdatum", "Buchungstext", "Valutadatum", "Betrag", "Währung", "Zeitstempel");
@@ -108,14 +109,8 @@ final class BankPresets {
         while (result.size() > width) {
             result.remove(result.size() - 1);
         }
-        result.add(shorten(description));
+        result.add(DescriptionRules.shorten(description));
         return result;
-    }
-
-    /** Collapses the spaces banks use as padding and cuts the text to 160 characters. */
-    static String shorten(String text) {
-        String clean = text.replaceAll("\\s+", " ").trim();
-        return clean.length() <= MAX_DESCRIPTION ? clean : clean.substring(0, MAX_DESCRIPTION).trim();
     }
 
     private static String firstNonBlank(String... values) {

@@ -1,5 +1,6 @@
 package com.budgetbuddy.recurring;
 
+import com.budgetbuddy.common.DescriptionRules;
 import com.budgetbuddy.common.MoneyRules;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -14,7 +15,7 @@ import java.time.LocalDate;
  * required for expenses and optional for income (see {@link TransactionCategories}).
  */
 public record TransactionRequest(
-        @Size(max = 160, message = "Die Beschreibung darf höchstens 160 Zeichen lang sein.") String description,
+        @Size(max = DescriptionRules.MAX_LENGTH, message = DescriptionRules.TOO_LONG) String description,
         @NotNull(message = MoneyRules.REQUIRED)
         @DecimalMin(value = "0.0", inclusive = false, message = MoneyRules.POSITIVE)
         @Digits(integer = MoneyRules.INTEGER_DIGITS, fraction = MoneyRules.FRACTION_DIGITS, message = MoneyRules.DIGITS)

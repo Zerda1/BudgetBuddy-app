@@ -384,7 +384,7 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
 }
 
 .item-main { flex: 1 1 12rem; min-width: 0; }
-.item-title { color: var(--color-text); font-weight: var(--font-weight-medium); }
+.item-title { color: var(--color-text); font-weight: var(--font-weight-medium); overflow-wrap: anywhere; }
 .item-meta { font: var(--text-caption); color: var(--color-text-muted); }
 
 .amount {

@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasLength;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -155,6 +156,21 @@ class CsvImportIntegrationTest {
                 .andExpect(jsonPath("$[4].problem", containsString("Betrag ist 0")));
 
         assertEquals(0, transactions.count());
+    }
+
+    @Test
+    void longDescriptionsAreShortenedInsteadOfRejected() throws Exception {
+        String longText = "Verwendungszweck " + "x".repeat(400);
+        mockMvc.perform(post("/api/imports/csv/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"rows":[["01.03.2026","%s","1.200,00"]],
+                                "mapping":{"date":0,"description":1,"amount":2}}
+                                """.formatted(longText)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].problem", nullValue()))
+                .andExpect(jsonPath("$[0].description", containsString("Verwendungszweck")))
+                .andExpect(jsonPath("$[0].description", hasLength(255)));
     }
 
     @Test
