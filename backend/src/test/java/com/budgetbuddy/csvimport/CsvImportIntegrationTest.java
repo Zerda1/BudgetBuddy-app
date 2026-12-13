@@ -130,7 +130,7 @@ class CsvImportIntegrationTest {
                                 {"rows":[
                                   ["01.03.2026","Miete März","-450,00","wohnen"],
                                   ["05.03.2026","Gehalt","1.200,00",""],
-                                  ["07.03.2026","Kino","-12,50","Unterhaltung"],
+                                  ["07.03.2026","Tierarzt","-12,50","Haustier"],
                                   ["kein Datum","Fehler","-5,00","Freizeit"],
                                   ["09.03.2026","Ohne Betrag","abc","Freizeit"],
                                   ["10.03.2026","Null","0,00","Freizeit"]
@@ -148,7 +148,8 @@ class CsvImportIntegrationTest {
                 .andExpect(jsonPath("$[1].type", is("INCOME")))
                 .andExpect(jsonPath("$[1].amount", is(1200.00)))
                 .andExpect(jsonPath("$[1].problem", nullValue()))
-                .andExpect(jsonPath("$[2].problem", containsString("Unterhaltung")))
+                .andExpect(jsonPath("$[2].category", is("")))
+                .andExpect(jsonPath("$[2].problem", containsString("Haustier")))
                 .andExpect(jsonPath("$[2].fixable", is(true)))
                 .andExpect(jsonPath("$[3].problem", containsString("Datum")))
                 .andExpect(jsonPath("$[3].fixable", is(false)))
@@ -157,6 +158,26 @@ class CsvImportIntegrationTest {
                 .andExpect(jsonPath("$[5].problem", is("Betrag ist 0")));
 
         assertEquals(0, transactions.count());
+    }
+
+    @Test
+    void fileCategoriesAreMappedToBudgetBuddyCategories() throws Exception {
+        mockMvc.perform(post("/api/imports/csv/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"rows":[
+                                  ["02.03.2026","Billa","-23,40","Supermarkt"],
+                                  ["03.03.2026","Kino","-12,50","Unterhaltung"],
+                                  ["04.03.2026","Spotify","-10,99","Streaming"],
+                                  ["05.03.2026","Firma","1.200,00","Lohn"]
+                                ],
+                                "mapping":{"date":0,"description":1,"amount":2,"category":3}}
+                                """))
+                .andExpect(jsonPath("$[0].category", is("Lebensmittel")))
+                .andExpect(jsonPath("$[0].problem", nullValue()))
+                .andExpect(jsonPath("$[1].category", is("Freizeit")))
+                .andExpect(jsonPath("$[2].category", is("Abos")))
+                .andExpect(jsonPath("$[3].category", is("Gehalt")));
     }
 
     @Test

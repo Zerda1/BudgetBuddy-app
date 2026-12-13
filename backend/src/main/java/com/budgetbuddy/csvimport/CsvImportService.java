@@ -156,7 +156,7 @@ public class CsvImportService {
         if (type == TransactionType.EXPENSE && category.isEmpty()) {
             fixableProblems.add(categoryText.isEmpty()
                     ? "Bitte Kategorie wählen"
-                    : "Kategorie „" + categoryText + "“ nicht in der Liste, bitte wählen");
+                    : "Kategorie „" + categoryText + "“ aus der Datei passt zu keiner BudgetBuddy-Kategorie, bitte wählen");
         }
 
         List<String> problems = new ArrayList<>(hardProblems);
@@ -173,12 +173,9 @@ public class CsvImportService {
         );
     }
 
-    /** Finds the category in the list for the type, ignoring case; empty if not found. */
+    /** Finds the BudgetBuddy category for the file's category, also via common synonyms; empty if none fits. */
     private String matchCategory(TransactionType type, String value) {
-        List<String> allowed = type == TransactionType.EXPENSE
-                ? TransactionCategories.EXPENSE
-                : TransactionCategories.INCOME;
-        return allowed.stream().filter(name -> name.equalsIgnoreCase(value.trim())).findFirst().orElse("");
+        return TransactionCategories.fromImport(type, value).orElse("");
     }
 
     private boolean fitsMoneyRules(BigDecimal amount) {
