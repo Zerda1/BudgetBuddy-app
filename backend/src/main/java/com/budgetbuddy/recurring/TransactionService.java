@@ -1,5 +1,6 @@
 package com.budgetbuddy.recurring;
 
+import com.budgetbuddy.category.CategorySuggestionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,9 +13,14 @@ import java.util.List;
 public class TransactionService {
 
     private final CompletedTransactionRepository transactions;
+    private final CategorySuggestionService categorySuggestions;
 
-    public TransactionService(CompletedTransactionRepository transactions) {
+    public TransactionService(
+            CompletedTransactionRepository transactions,
+            CategorySuggestionService categorySuggestions
+    ) {
         this.transactions = transactions;
+        this.categorySuggestions = categorySuggestions;
     }
 
     @Transactional(readOnly = true)
@@ -38,6 +44,7 @@ public class TransactionService {
                 request.type(),
                 request.transactionDate()
         );
+        categorySuggestions.remember(transaction.getType(), transaction.getDescription(), transaction.getCategory());
         return CompletedTransactionResponse.from(transactions.save(transaction));
     }
 
@@ -52,6 +59,7 @@ public class TransactionService {
                 request.type(),
                 request.transactionDate()
         );
+        categorySuggestions.remember(transaction.getType(), transaction.getDescription(), transaction.getCategory());
         return CompletedTransactionResponse.from(transaction);
     }
 

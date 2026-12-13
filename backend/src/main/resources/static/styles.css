@@ -660,3 +660,7 @@ select[aria-invalid="true"] { border-color: var(--color-danger); }
     border-color: var(--color-text-inverse);
 }
 .btn-on-dark:hover { background: var(--color-text-inverse); color: var(--color-primary); }
+
+/* Category suggestion (#7) */
+.hint.suggestion { color: var(--color-primary); }
+.hint.suggestion[hidden] { display: none; }
