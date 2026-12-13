@@ -281,7 +281,11 @@
                     </div>
                 </form>
                 <p id="import-message" class="message" role="status" aria-live="polite"></p>
-                <p class="hint">Die erste Zeile muss die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
+                <div id="import-bank" class="button-row import-bank" hidden>
+                    <p id="import-bank-name" class="card-meta"></p>
+                    <button id="import-show-mapping" class="btn btn-outline" type="button">Spalten anpassen</button>
+                </div>
+                <p class="hint">Exporte von Raiffeisen (Mein ELBA) und Bank Austria werden automatisch erkannt. Sonst muss die erste Zeile die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
             </article>
 
             <article id="import-mapping-card" class="card" aria-labelledby="import-mapping-heading" hidden>

@@ -58,6 +58,18 @@ public class CsvImportService {
         }
 
         List<List<String>> lines = CsvParser.parse(text, CsvParser.detectDelimiter(text));
+        Optional<BankPresets.Preset> preset = BankPresets.detect(lines);
+        if (preset.isPresent()) {
+            BankPresets.Preset bank = preset.get();
+            if (bank.rows().isEmpty()) {
+                throw badRequest("Die Datei enthält keine Buchungen, nur eine Kopfzeile.");
+            }
+            if (bank.rows().size() > MAX_ROWS) {
+                throw badRequest("Die Datei hat mehr als " + MAX_ROWS + " Zeilen. Bitte teile sie auf.");
+            }
+            return new CsvFileResponse(name, bank.columns(), bank.rows(), bank.bank(), bank.mapping(),
+                    bank.firstLine());
+        }
         if (lines.isEmpty() || lines.get(0).size() < 2) {
             throw badRequest("In der Datei wurden keine Spalten erkannt. Trenne die Spalten mit ; , oder Tab.");
         }
@@ -73,14 +85,15 @@ public class CsvImportService {
         for (int i = 0; i < header.size(); i++) {
             columns.add(header.get(i).isEmpty() ? "Spalte " + (i + 1) : header.get(i));
         }
-        return new CsvFileResponse(name, columns, lines.subList(1, lines.size()));
+        return new CsvFileResponse(name, columns, lines.subList(1, lines.size()), null, null, 2);
     }
 
     /** Converts each raw row into a preview row and explains what is wrong with it. */
     public List<ImportRowResponse> check(CsvCheckRequest request) {
         List<ImportRowResponse> result = new ArrayList<>();
+        int firstLine = request.firstLine() == null ? 2 : request.firstLine();
         for (int i = 0; i < request.rows().size(); i++) {
-            result.add(checkRow(i + 2, request.rows().get(i), request.mapping()));
+            result.add(checkRow(i + firstLine, request.rows().get(i), request.mapping()));
         }
         return result;
     }

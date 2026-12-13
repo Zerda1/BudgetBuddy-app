@@ -912,6 +912,9 @@ const importSummary = document.querySelector("#import-summary");
 const importPreview = document.querySelector("#import-preview");
 const importConfirm = document.querySelector("#import-confirm");
 const importCancel = document.querySelector("#import-cancel");
+const importBank = document.querySelector("#import-bank");
+const importBankName = document.querySelector("#import-bank-name");
+const importShowMapping = document.querySelector("#import-show-mapping");
 const MAX_IMPORT_BYTES = 1024 * 1024;
 
 // Field, label, required, and header words used to preselect a column.
@@ -936,6 +939,7 @@ function resetImport() {
     importPreview.replaceChildren();
     importMappingCard.hidden = true;
     importPreviewCard.hidden = true;
+    importBank.hidden = true;
 }
 
 importFileForm.addEventListener("submit", async (event) => {
@@ -952,12 +956,20 @@ importFileForm.addEventListener("submit", async (event) => {
     clearFieldErrors(importFileForm);
     showMessage(importMessage, "");
     importPreviewCard.hidden = true;
+    importBank.hidden = true;
 
     const body = new FormData();
     body.append("file", file);
     try {
         importData = await request("/api/imports/csv", { method: "POST", body });
         renderMapping();
+        // A recognised bank export skips step 2; the columns can still be changed.
+        if (importData.bank) {
+            importMappingCard.hidden = true;
+            importBankName.textContent = `Erkannt: ${importData.bank}`;
+            importShowMapping.hidden = false;
+            importBank.hidden = false;
+        }
         await checkImport();
     } catch (error) {
         importMappingCard.hidden = true;
@@ -978,7 +990,10 @@ function renderMapping() {
         label.htmlFor = select.id;
         select.append(new Option("– keine Spalte –", ""));
         importData.columns.forEach((column, index) => select.append(new Option(column, String(index))));
-        const guess = importData.columns.findIndex((column, index) => !used.has(index) && field.guess.test(column));
+        const preset = importData.mapping ? importData.mapping[field.key] : undefined;
+        const guess = preset !== undefined
+            ? (preset ?? -1)
+            : importData.columns.findIndex((column, index) => !used.has(index) && field.guess.test(column));
         if (guess >= 0) {
             select.value = String(guess);
             used.add(guess);
@@ -1011,7 +1026,7 @@ async function checkImport() {
         const rows = await request("/api/imports/csv/check", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ rows: importData.rows, mapping })
+            body: JSON.stringify({ rows: importData.rows, mapping, firstLine: importData.firstLine })
         });
         renderPreview(rows);
     } catch (error) {
@@ -1152,6 +1167,12 @@ importConfirm.addEventListener("click", async () => {
         showMessage(importMessage, error.message, true);
         importConfirm.disabled = false;
     }
+});
+
+importShowMapping.addEventListener("click", () => {
+    importMappingCard.hidden = false;
+    importShowMapping.hidden = true;
+    importMappingCard.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 importCancel.addEventListener("click", () => {
