@@ -1,5 +1,6 @@
 package com.budgetbuddy.category;
 
+import com.budgetbuddy.common.DescriptionRules;
 import com.budgetbuddy.recurring.TransactionType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,7 +24,7 @@ public class CategoryRule {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "description_key", nullable = false, length = 160)
+    @Column(name = "description_key", nullable = false, length = DescriptionRules.MAX_LENGTH)
     private String descriptionKey;
 
     @Enumerated(EnumType.STRING)
