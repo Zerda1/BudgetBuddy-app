@@ -305,4 +305,26 @@ class MonthlyOverviewIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)));
     }
+
+    @Test
+    void currentBalanceCountsTransactionsUpToTodayWhateverPeriodIsShown() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        saveOpeningBalance("1000.00", today.minusDays(40).toString());
+        createTransaction("100.00", "EXPENSE", today.minusDays(10).toString());
+        createTransaction("50.00", "EXPENSE", today.plusDays(5).toString());
+        createRecurring("""
+                {"description":"Miete","amount":450.00,"category":"Wohnen","type":"EXPENSE","nextOccurrenceDate":"%s"}
+                """.formatted(java.time.YearMonth.from(today).atEndOfMonth()));
+
+        mockMvc.perform(get("/api/overview").param("month", "2020-01"))
+                .andExpect(jsonPath("$.currentBalance", is(900.00)))
+                .andExpect(jsonPath("$.openExpensesThisMonth", is(450.00)));
+    }
+
+    @Test
+    void currentBalanceIsEmptyWithoutOpeningBalance() throws Exception {
+        mockMvc.perform(get("/api/overview").param("month", "2026-01"))
+                .andExpect(jsonPath("$.currentBalance", nullValue()))
+                .andExpect(jsonPath("$.openExpensesThisMonth", is(0)));
+    }
 }

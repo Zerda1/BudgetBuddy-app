@@ -104,8 +104,25 @@ public class MonthlyOverviewService {
                 overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
                 savingsNeeded,
                 showSavings ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null,
-                months(period, periodTransactions, balance)
+                months(period, periodTransactions, balance),
+                currentBalance(openingBalance, today),
+                sumOccurrences(
+                        recurringItems.findOpenOccurrencesBefore(YearMonth.from(today).plusMonths(1).atDay(1)),
+                        TransactionType.EXPENSE
+                )
         );
+    }
+
+    /** Balance at the end of today, whatever period is shown. */
+    private BigDecimal currentBalance(OpeningBalance openingBalance, LocalDate today) {
+        if (openingBalance == null) {
+            return null;
+        }
+        LocalDate from = openingBalance.getEffectiveDate();
+        List<CompletedTransaction> untilToday = from.isAfter(today)
+                ? List.of()
+                : transactions.findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(from, today.plusDays(1));
+        return new RunningBalance(openingBalance.getAmount(), from, untilToday).atEndOf(today);
     }
 
     /** One row per calendar month, cut to the period at its first and last month. */

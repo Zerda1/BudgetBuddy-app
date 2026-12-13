@@ -32,7 +32,6 @@ const savingsSubmit = document.querySelector("#savings-submit");
 const savingsCancel = document.querySelector("#savings-cancel");
 const balanceValue = document.querySelector("#balance-value");
 const balanceNote = document.querySelector("#balance-note");
-const balanceLabel = document.querySelector("#balance-label");
 const balanceHistoryCard = document.querySelector("#balance-history-card");
 const balanceHistory = document.querySelector("#balance-history");
 const trendChart = document.querySelector("#trend-chart");
@@ -797,21 +796,20 @@ function renderBalanceHistory(months) {
 
 async function loadOverview() {
     if (!overviewPeriod.value) return;
-    const isMonth = period.mode === "month";
     try {
         const overview = await request(`/api/overview?${periodQuery()}`);
-        balanceLabel.textContent = isMonth
-            ? "Geschätzter Kontostand am Monatsende"
-            : "Geschätzter Kontostand am Ende des Zeitraums";
+        // The big number is always today's balance, whatever period is selected.
         if (!overview.hasOpeningBalance) {
             balanceValue.textContent = "–";
             balanceNote.textContent = "Noch kein Startsaldo festgelegt. Trag ihn gleich hier darunter ein.";
-        } else if (overview.estimatedBalance === null) {
+        } else if (overview.currentBalance === null) {
             balanceValue.textContent = "–";
             balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
         } else {
-            balanceValue.textContent = currency.format(overview.estimatedBalance);
-            balanceNote.textContent = "";
+            balanceValue.textContent = currency.format(overview.currentBalance);
+            balanceNote.textContent = Number(overview.openExpensesThisMonth) > 0
+                ? `Noch offene Fixkosten diesen Monat: ${currency.format(overview.openExpensesThisMonth)}`
+                : "";
         }
         renderBalanceHistory(overview.months);
         renderKpis(overview);
