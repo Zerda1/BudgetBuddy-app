@@ -478,9 +478,12 @@ function resetOpeningForm() {
     openingDate.value = localDate;
 }
 
+let currentOpening = null;
+
 async function loadOpeningBalance() {
     try {
         const balance = await request("/api/opening-balance");
+        currentOpening = balance.amount === null ? null : balance;
         const hasBalance = balance.amount !== null;
         openingSummary.textContent = hasBalance
             ? `${currency.format(balance.amount)} ab ${formatDate(balance.effectiveDate)}`
@@ -495,9 +498,14 @@ async function loadOpeningBalance() {
 }
 
 openingToggle.addEventListener("click", () => {
-    const open = openingForm.hidden;
+    const open = openingPanel.hidden;
     resetOpeningForm();
     showMessage(openingMessage, "");
+    // Start from the saved values, so only what changes has to be typed.
+    if (open && currentOpening) {
+        openingAmount.value = currentOpening.amount;
+        openingDate.value = currentOpening.effectiveDate;
+    }
     setOpeningFormOpen(open);
     if (open) openingAmount.focus();
 });
