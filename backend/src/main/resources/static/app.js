@@ -478,9 +478,12 @@ function resetOpeningForm() {
     openingDate.value = localDate;
 }
 
+let currentOpening = null;
+
 async function loadOpeningBalance() {
     try {
         const balance = await request("/api/opening-balance");
+        currentOpening = balance.amount === null ? null : balance;
         const hasBalance = balance.amount !== null;
         openingSummary.textContent = hasBalance
             ? `${currency.format(balance.amount)} ab ${formatDate(balance.effectiveDate)}`
@@ -495,9 +498,14 @@ async function loadOpeningBalance() {
 }
 
 openingToggle.addEventListener("click", () => {
-    const open = openingForm.hidden;
+    const open = openingPanel.hidden;
     resetOpeningForm();
     showMessage(openingMessage, "");
+    // Start from the saved values, so only what changes has to be typed.
+    if (open && currentOpening) {
+        openingAmount.value = currentOpening.amount;
+        openingDate.value = currentOpening.effectiveDate;
+    }
     setOpeningFormOpen(open);
     if (open) openingAmount.focus();
 });
@@ -794,6 +802,45 @@ function renderBalanceHistory(months) {
     });
 }
 
+// Transactions before the opening date (for example older imported ones)
+// do not change the balance. Say so, and offer to move the date back.
+const beforeOpening = document.querySelector("#before-opening");
+const beforeOpeningText = document.querySelector("#before-opening-text");
+const beforeOpeningFix = document.querySelector("#before-opening-fix");
+let suggestedOpeningDate = null;
+
+function renderBeforeOpening(overview) {
+    const info = overview.beforeOpening;
+    beforeOpening.hidden = !info;
+    if (!info) return;
+    const [year, month] = yearMonthOf(info.earliest);
+    suggestedOpeningDate = isoDate(firstOfMonth(year, month));
+    const what = info.count === 1 ? "1 Buchung liegt" : `${info.count} Buchungen liegen`;
+    beforeOpeningText.textContent =
+        `${what} vor deinem Startsaldo-Datum ${formatDate(overview.openingDate)} (zusammen ${currency.format(info.net)}). ` +
+        "Sie zählen nicht zum Kontostand, weil sie im Startsaldo schon enthalten sein sollten. " +
+        "War dein Startsaldo der Stand vor diesen Buchungen, verlege das Datum nach vorne.";
+    beforeOpeningFix.textContent = `Startsaldo ab ${formatDate(suggestedOpeningDate)} gelten lassen`;
+}
+
+beforeOpeningFix.addEventListener("click", async () => {
+    if (!currentOpening || !suggestedOpeningDate) return;
+    beforeOpeningFix.disabled = true;
+    try {
+        await request("/api/opening-balance", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ amount: String(currentOpening.amount), effectiveDate: suggestedOpeningDate })
+        });
+        showToast(`Startsaldo gilt jetzt ab ${formatDate(suggestedOpeningDate)}.`);
+        await Promise.all([loadOpeningBalance(), loadOverview()]);
+    } catch (error) {
+        showMessage(overviewMessage, error.message, true);
+    } finally {
+        beforeOpeningFix.disabled = false;
+    }
+});
+
 async function loadOverview() {
     if (!overviewPeriod.value) return;
     const isMonth = period.mode === "month";
@@ -821,6 +868,7 @@ async function loadOverview() {
                     : `Beginn ${formatDate(overview.from)}: ${currency.format(overview.startBalance)}`;
             }
         }
+        renderBeforeOpening(overview);
         renderBalanceHistory(overview.months);
         renderKpis(overview);
         loadTrend(overview);

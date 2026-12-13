@@ -454,6 +454,7 @@ a { color: var(--brand); }
 .insight[data-error="true"] { background: #fff4d6; color: #6b4a00; }
 .insight[data-error="true"]::before { content: "!"; background: #b87900; }
 
+.before-opening p { margin: 0 0 0.75rem; }
 .explain { font-size: 0.8125rem; color: var(--muted); }
 .explain summary { cursor: pointer; font-weight: 600; color: var(--brand); width: max-content; }
 .explain p { margin-top: 0.5rem; max-width: 70ch; }

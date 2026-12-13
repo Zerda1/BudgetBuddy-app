@@ -305,4 +305,24 @@ class MonthlyOverviewIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)));
     }
+
+    @Test
+    void transactionsBeforeOpeningDateAreReportedSoTheUserCanMoveTheDate() throws Exception {
+        saveOpeningBalance("3000.00", "2026-12-13");
+        createTransaction("984.65", "EXPENSE", "2026-12-02");
+        createTransaction("19.01", "EXPENSE", "2026-12-05");
+        createTransaction("30.00", "EXPENSE", "2026-12-13");
+
+        mockMvc.perform(get("/api/overview").param("month", "2026-12"))
+                .andExpect(jsonPath("$.estimatedBalance", is(2970.00)))
+                .andExpect(jsonPath("$.beforeOpening.count", is(2)))
+                .andExpect(jsonPath("$.beforeOpening.net", is(-1003.66)))
+                .andExpect(jsonPath("$.beforeOpening.earliest", is("2026-12-02")));
+
+        // Moving the opening date to the start of the month counts them.
+        saveOpeningBalance("3000.00", "2026-12-01");
+        mockMvc.perform(get("/api/overview").param("month", "2026-12"))
+                .andExpect(jsonPath("$.estimatedBalance", is(1966.34)))
+                .andExpect(jsonPath("$.beforeOpening", nullValue()));
+    }
 }
