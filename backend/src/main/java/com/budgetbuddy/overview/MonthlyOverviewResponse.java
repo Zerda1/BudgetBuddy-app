@@ -25,6 +25,10 @@ import java.util.List;
  *                             or when the period is not exactly one month
  * @param savingsCovered       whether the planned remaining amount covers that amount, or null
  * @param months               one row per calendar month in the period, oldest first
+ * @param currentBalance       estimated balance today (opening balance plus completed transactions up to
+ *                             today), independent of the period; null without opening balance or before
+ *                             the opening date
+ * @param openExpensesThisMonth open recurring expenses dated up to the end of the current month
  */
 public record MonthlyOverviewResponse(
         YearMonth month,
@@ -45,6 +49,8 @@ public record MonthlyOverviewResponse(
         List<PlannedOccurrenceResponse> overdueOccurrences,
         BigDecimal savingsMonthlyNeeded,
         Boolean savingsCovered,
-        List<MonthBalanceResponse> months
+        List<MonthBalanceResponse> months,
+        BigDecimal currentBalance,
+        BigDecimal openExpensesThisMonth
 ) {
 }
