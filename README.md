@@ -82,6 +82,51 @@ cd backend
 mvn verify
 ```
 
+### Local Docker deployment
+
+Docker Desktop or Docker Engine is required. From the repository root, build
+the image and run the app with its file-based H2 database in a named volume:
+
+```sh
+docker build -t budgetbuddy:1.0 .
+
+docker run --detach \
+  --name budgetbuddy \
+  --publish 127.0.0.1:8080:8080 \
+  --mount type=volume,source=budgetbuddy-data,target=/data \
+  --env SERVER_ADDRESS=0.0.0.0 \
+  --env SPRING_DATASOURCE_URL='jdbc:h2:file:/data/budgetbuddy;DB_CLOSE_ON_EXIT=FALSE' \
+  --env SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.h2.Driver \
+  --env SPRING_DATASOURCE_USERNAME=sa \
+  --env SPRING_DATASOURCE_PASSWORD= \
+  --env SPRING_JPA_HIBERNATE_DDL_AUTO=update \
+  budgetbuddy:1.0
+```
+
+Open <http://127.0.0.1:8080>. The database configuration is supplied through
+Spring environment variables; the application code and default PostgreSQL
+configuration are unchanged. The local container uses H2 with an empty
+password and is intended only for loopback access, not production or shared
+hosting.
+
+Inspect the health status and logs with:
+
+```sh
+docker inspect --format '{{.State.Health.Status}}' budgetbuddy
+docker logs --tail 100 budgetbuddy
+```
+
+Restart without losing data using:
+
+```sh
+docker stop budgetbuddy
+docker start budgetbuddy
+```
+
+The `budgetbuddy-data` volume holds the H2 database and survives container
+stops and replacements. Keep the volume to retain data; removing it deletes
+the database.
+
 ### Windows startup script
 
 On Windows, after building the JAR with `mvn package` in `backend`, run
