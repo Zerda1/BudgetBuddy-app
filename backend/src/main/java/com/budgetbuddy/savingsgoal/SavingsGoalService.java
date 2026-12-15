@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -18,11 +19,26 @@ public class SavingsGoalService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final SavingsGoalRepository goals;
+    private final SavingsContributionRepository contributions;
     private final Clock clock;
 
-    public SavingsGoalService(SavingsGoalRepository goals, Clock clock) {
+    public SavingsGoalService(SavingsGoalRepository goals, SavingsContributionRepository contributions, Clock clock) {
         this.goals = goals;
+        this.contributions = contributions;
         this.clock = clock;
+    }
+
+    /** All money put aside for goals, with the day it left the account balance. */
+    @Transactional(readOnly = true)
+    public List<SavingsContribution> contributions() {
+        return contributions.findAll();
+    }
+
+    /** Gives money saved before contributions were dated a date (today), once. */
+    @Transactional
+    public void recordUndatedSavings() {
+        LocalDate today = LocalDate.now(clock);
+        goals.findAll().forEach(goal -> goal.recordUndatedSavings(today));
     }
 
     @Transactional(readOnly = true)
@@ -51,22 +67,8 @@ public class SavingsGoalService {
     @Transactional
     public SavingsGoalResponse addContribution(Long id, SavingsContributionRequest request) {
         SavingsGoal goal = getGoal(id);
-        goal.addContribution(request.amount());
+        goal.addContribution(request.amount(), LocalDate.now(clock));
         return toResponse(goal);
-    }
-
-    /**
-     * Sums the monthly amounts still needed for goals that are not reached yet
-     * and whose target month is not before the selected month.
-     */
-    @Transactional(readOnly = true)
-    public BigDecimal monthlyAmountNeededFor(YearMonth month) {
-        return goals.findAll().stream()
-                .filter(goal -> !YearMonth.from(goal.getTargetDate()).isBefore(month))
-                .map(this::toResponse)
-                .filter(goal -> !goal.reached())
-                .map(SavingsGoalResponse::monthlyAmountNeeded)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private SavingsGoalResponse toResponse(SavingsGoal goal) {

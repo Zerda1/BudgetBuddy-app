@@ -21,13 +21,12 @@ import java.util.List;
  * @param openingDate          date the opening balance applies from, or null
  * @param plannedOccurrences   open recurring occurrences dated in the period
  * @param overdueOccurrences   open recurring occurrences dated before the period and before today
- * @param savingsMonthlyNeeded monthly amount needed for open savings goals, or null without goals
- *                             or when the period is not exactly one month
- * @param savingsCovered       whether the planned remaining amount covers that amount, or null
  * @param months               one row per calendar month in the period, oldest first
  * @param currentBalance       estimated balance today (opening balance plus completed transactions up to
  *                             today), independent of the period; null without opening balance or before
  *                             the opening date
+ *                             Money put aside for savings goals is not part of it.
+ * @param savedInGoals         money put aside for savings goals up to today (like sub-accounts)
  * @param openExpensesThisMonth open recurring expenses dated up to the end of the current month
  */
 public record MonthlyOverviewResponse(
@@ -47,10 +46,9 @@ public record MonthlyOverviewResponse(
         boolean hasMonthlyData,
         List<PlannedOccurrenceResponse> plannedOccurrences,
         List<PlannedOccurrenceResponse> overdueOccurrences,
-        BigDecimal savingsMonthlyNeeded,
-        Boolean savingsCovered,
         List<MonthBalanceResponse> months,
         BigDecimal currentBalance,
+        BigDecimal savedInGoals,
         BigDecimal openExpensesThisMonth
 ) {
 }
