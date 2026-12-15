@@ -1390,7 +1390,7 @@ const importCancel = document.querySelector("#import-cancel");
 const importBank = document.querySelector("#import-bank");
 const importBankName = document.querySelector("#import-bank-name");
 const importShowMapping = document.querySelector("#import-show-mapping");
-const MAX_IMPORT_BYTES = 1024 * 1024;
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 // Field, label, required, and header words used to preselect a column.
 const importFields = [
@@ -1436,11 +1436,11 @@ importFileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const file = importFile.files[0];
     if (!file) {
-        showFieldErrors(importFileForm, "import", { file: "Bitte wähle eine CSV-Datei aus." });
+        showFieldErrors(importFileForm, "import", { file: "Bitte wähle eine CSV- oder PDF-Datei aus." });
         return;
     }
     if (file.size > MAX_IMPORT_BYTES) {
-        showFieldErrors(importFileForm, "import", { file: "Die Datei ist zu groß. Erlaubt ist höchstens 1 MB." });
+        showFieldErrors(importFileForm, "import", { file: "Die Datei ist zu groß. Erlaubt ist höchstens 5 MB." });
         return;
     }
     clearFieldErrors(importFileForm);
@@ -1451,13 +1451,18 @@ importFileForm.addEventListener("submit", async (event) => {
     const body = new FormData();
     body.append("file", file);
     try {
-        importData = await request("/api/imports/csv", { method: "POST", body });
+        const isPdf = file.name.toLowerCase().endsWith(".pdf");
+        importData = await request(isPdf ? "/api/imports/pdf" : "/api/imports/csv", { method: "POST", body });
         renderMapping();
-        // A recognised bank export skips step 2; the columns can still be changed.
+        // A recognised bank export or a PDF statement skips step 2. The columns of
+        // a bank export can still be changed; a PDF always has date, text, amount.
         if (importData.bank) {
             importMappingCard.hidden = true;
-            importBankName.textContent = `Erkannt: ${importData.bank}`;
-            importShowMapping.hidden = false;
+            const count = `${importData.rows.length} ${importData.rows.length === 1 ? "Buchung" : "Buchungen"}`;
+            importBankName.textContent = isPdf
+                ? `PDF gelesen: ${count} erkannt`
+                : `Erkannt: ${importData.bank}`;
+            importShowMapping.hidden = isPdf;
             importBank.hidden = false;
         }
         await checkImport();
@@ -1534,77 +1539,146 @@ function categorySelectFor(type, value) {
     return select;
 }
 
+// Amount for an edit field: 23.4 -> "23,40".
+const editAmountFormat = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function editInput(className, value, label) {
+    const input = el("input", className);
+    input.type = "text";
+    input.value = value;
+    input.setAttribute("aria-label", label);
+    return input;
+}
+
 function renderPreview(rows) {
     importPreview.replaceChildren();
-    previewRows = rows.map((row) => {
-        const tr = document.createElement("tr");
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.setAttribute("aria-label", `Zeile ${row.rowNumber} übernehmen`);
-        const typeSelect = document.createElement("select");
-        typeSelect.setAttribute("aria-label", `Art in Zeile ${row.rowNumber}`);
-        typeSelect.append(new Option("Ausgabe", "EXPENSE"), new Option("Einnahme", "INCOME"));
-        typeSelect.value = row.type;
-        const categoryCell = el("td");
-        const hint = el("td");
-        const state = {
-            row,
-            tr,
-            checkbox,
-            typeSelect,
-            categorySelect: categorySelectFor(row.type, row.category),
-            hint,
-            hardProblem: row.problem !== null && !row.fixable,
-            typeProblem: row.fixable && row.problem.includes("Art „"),
-            typeTouched: false,
-            categoryTouched: false
-        };
-        state.categorySelect.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
-        categoryCell.append(state.categorySelect);
-
-        typeSelect.addEventListener("change", () => {
-            state.typeTouched = true;
-            const replacement = categorySelectFor(typeSelect.value, "");
-            replacement.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
-            replacement.addEventListener("change", () => {
-                state.categoryTouched = true;
-                updatePreviewRow(state, true);
-            });
-            state.categorySelect.replaceWith(replacement);
-            state.categorySelect = replacement;
-            updatePreviewRow(state, true);
-        });
-        state.categorySelect.addEventListener("change", () => {
-            state.categoryTouched = true;
-            updatePreviewRow(state, true);
-        });
-        checkbox.addEventListener("change", updateImportSummary);
-
-        const checkboxCell = el("td");
-        checkboxCell.append(checkbox);
-        const typeCell = el("td");
-        typeCell.append(typeSelect);
-        tr.append(
-            checkboxCell,
-            el("td", null, String(row.rowNumber)),
-            el("td", null, row.transactionDate ? formatDate(row.transactionDate) : "–"),
-            el("td", null, row.description || "–"),
-            el("td", "numeric", row.amount !== null ? currency.format(row.amount) : "–"),
-            typeCell,
-            categoryCell,
-            hint
-        );
-        if (state.hardProblem) {
-            typeSelect.disabled = true;
-            state.categorySelect.disabled = true;
-        }
-        importPreview.append(tr);
+    previewRows = [];
+    rows.forEach((row, index) => {
+        const state = buildPreviewRow(row, importData.rows[index] ?? []);
+        importPreview.append(state.tr);
+        previewRows.push(state);
         updatePreviewRow(state, false);
-        return state;
     });
     importPreviewCard.hidden = false;
     setImportStep(3);
     updateImportSummary();
+}
+
+// One preview row. Date, description and amount can be corrected (#15); the
+// corrected row is checked again by the server. raw is the original file row,
+// used when a value could not be recognised.
+function buildPreviewRow(row, raw) {
+    const mapping = importData.mapping ?? currentMapping();
+    const tr = document.createElement("tr");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.setAttribute("aria-label", `Zeile ${row.rowNumber} übernehmen`);
+    const typeSelect = document.createElement("select");
+    typeSelect.setAttribute("aria-label", `Art in Zeile ${row.rowNumber}`);
+    typeSelect.append(new Option("Ausgabe", "EXPENSE"), new Option("Einnahme", "INCOME"));
+    typeSelect.value = row.type;
+    const dateInput = editInput("edit-date",
+        row.transactionDate ? formatDate(row.transactionDate) : (raw[mapping.date] ?? ""),
+        `Datum in Zeile ${row.rowNumber}`);
+    const descriptionInput = editInput("edit-description",
+        row.description || (raw[mapping.description] ?? ""),
+        `Beschreibung in Zeile ${row.rowNumber}`);
+    descriptionInput.maxLength = 255;
+    const amountInput = editInput("edit-amount",
+        row.amount !== null ? editAmountFormat.format(row.amount) : (raw[mapping.amount] ?? ""),
+        `Betrag in Zeile ${row.rowNumber}`);
+    amountInput.inputMode = "decimal";
+    const categoryCell = el("td");
+    const hint = el("td");
+    const state = {
+        row,
+        raw,
+        tr,
+        checkbox,
+        typeSelect,
+        categorySelect: categorySelectFor(row.type, row.category),
+        hint,
+        hardProblem: row.problem !== null && !row.fixable,
+        typeProblem: row.fixable && row.problem.includes("Art „"),
+        typeTouched: false,
+        categoryTouched: false
+    };
+    state.categorySelect.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
+    categoryCell.append(state.categorySelect);
+
+    typeSelect.addEventListener("change", () => {
+        state.typeTouched = true;
+        const replacement = categorySelectFor(typeSelect.value, "");
+        replacement.setAttribute("aria-label", `Kategorie in Zeile ${row.rowNumber}`);
+        replacement.addEventListener("change", () => {
+            state.categoryTouched = true;
+            updatePreviewRow(state, true);
+        });
+        state.categorySelect.replaceWith(replacement);
+        state.categorySelect = replacement;
+        updatePreviewRow(state, true);
+    });
+    state.categorySelect.addEventListener("change", () => {
+        state.categoryTouched = true;
+        updatePreviewRow(state, true);
+    });
+    checkbox.addEventListener("change", updateImportSummary);
+    [dateInput, descriptionInput, amountInput].forEach((input) => {
+        input.addEventListener("change", () => recheckPreviewRow(state, dateInput, descriptionInput, amountInput));
+    });
+
+    const checkboxCell = el("td");
+    checkboxCell.append(checkbox);
+    const dateCell = el("td");
+    dateCell.append(dateInput);
+    const descriptionCell = el("td");
+    descriptionCell.append(descriptionInput);
+    const amountCell = el("td", "numeric");
+    amountCell.append(amountInput);
+    const typeCell = el("td");
+    typeCell.append(typeSelect);
+    tr.append(checkboxCell, el("td", null, String(row.rowNumber)), dateCell, descriptionCell, amountCell,
+        typeCell, categoryCell, hint);
+    if (state.hardProblem) {
+        typeSelect.disabled = true;
+        state.categorySelect.disabled = true;
+    }
+    return state;
+}
+
+// Checks a corrected row again and replaces it in the table. The amount field
+// holds the amount without sign; the sign comes from the type.
+async function recheckPreviewRow(state, dateInput, descriptionInput, amountInput) {
+    const amountText = amountInput.value.trim().replace(/^[+-]/, "");
+    const signed = state.typeSelect.value === "EXPENSE" && amountText !== "" ? `-${amountText}` : amountText;
+    try {
+        const [row] = await request("/api/imports/csv/check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                rows: [[dateInput.value.trim(), descriptionInput.value.trim(), signed]],
+                mapping: { date: 0, description: 1, amount: 2 },
+                firstLine: state.row.rowNumber
+            })
+        });
+        // Keep a category the user already chose.
+        const hardProblem = row.problem !== null && !row.fixable;
+        if (state.categoryTouched && !hardProblem && row.type === state.typeSelect.value) {
+            row.category = state.categorySelect.value;
+            row.problem = null;
+            row.fixable = false;
+            row.suggested = false;
+        }
+        const raw = [dateInput.value, descriptionInput.value, signed];
+        const fresh = buildPreviewRow(row, raw);
+        fresh.categoryTouched = state.categoryTouched;
+        const index = previewRows.indexOf(state);
+        previewRows[index] = fresh;
+        state.tr.replaceWith(fresh.tr);
+        updatePreviewRow(fresh, true);
+    } catch (error) {
+        showMessage(importMessage, Object.values(error.fieldErrors ?? {})[0] ?? error.message, true);
+    }
 }
 
 // A row is ready when it has no hard problem, an expense has a category and
