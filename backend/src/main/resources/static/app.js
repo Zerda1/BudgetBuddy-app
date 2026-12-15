@@ -23,7 +23,6 @@ const recurringType = document.querySelector("#recurring-type");
 const recurringCategory = document.querySelector("#recurring-category");
 const overdueSection = document.querySelector("#overdue-section");
 const overdueList = document.querySelector("#overdue-list");
-const savingsStatus = document.querySelector("#savings-status");
 const savingsForm = document.querySelector("#savings-form");
 const savingsId = document.querySelector("#savings-id");
 const savingsMessage = document.querySelector("#savings-message");
@@ -555,8 +554,10 @@ function renderKpis(overview) {
     kpiRate.textContent = income > 0
         ? `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 }).format((Number(overview.plannedRemaining) / income) * 100)} %`
         : "–";
-    kpiRestSub.textContent = `Geplant verbleibend: ${currency.format(overview.plannedRemaining)}`;
-    kpiRate.closest(".kpi").classList.toggle("is-negative", Number(overview.plannedRemaining) < 0);
+    kpiRestSub.textContent = income > 0
+        ? `Geplant verbleibend: ${currency.format(overview.plannedRemaining)}`
+        : "Noch keine Einnahmen in diesem Zeitraum";
+    kpiRate.closest(".kpi").classList.toggle("is-negative", income > 0 && Number(overview.plannedRemaining) < 0);
 }
 
 // Column chart: income and expenses per month, the selected months highlighted.
@@ -807,9 +808,14 @@ async function loadOverview() {
             balanceNote.textContent = `Startsaldo gilt erst ab ${formatDate(overview.openingDate)}`;
         } else {
             balanceValue.textContent = currency.format(overview.currentBalance);
-            balanceNote.textContent = Number(overview.openExpensesThisMonth) > 0
-                ? `Noch offene Fixkosten diesen Monat: ${currency.format(overview.openExpensesThisMonth)}`
-                : "";
+            const notes = [];
+            if (Number(overview.savedInGoals) > 0) {
+                notes.push(`Zusätzlich ${currency.format(overview.savedInGoals)} in Sparzielen beiseitegelegt`);
+            }
+            if (Number(overview.openExpensesThisMonth) > 0) {
+                notes.push(`Noch offene Fixkosten diesen Monat: ${currency.format(overview.openExpensesThisMonth)}`);
+            }
+            balanceNote.textContent = notes.join(" · ");
         }
         renderBalanceHistory(overview.months);
         renderKpis(overview);
@@ -820,18 +826,6 @@ async function loadOverview() {
                 ? ""
                 : `Für ${periodThis()} gibt es noch keine passenden Buchungen oder geplanten Fälligkeiten.`
         );
-        if (overview.savingsMonthlyNeeded !== null) {
-            showMessage(
-                savingsStatus,
-                overview.savingsCovered
-                    ? `Gut unterwegs: Was diesen Monat übrig bleibt, deckt die Sparrate für deine Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`
-                    : `Achtung: Was diesen Monat übrig bleibt, reicht nicht für die Sparrate deiner Ziele (${currency.format(overview.savingsMonthlyNeeded)} pro Monat).`,
-                !overview.savingsCovered
-            );
-            savingsStatus.hidden = false;
-        } else {
-            savingsStatus.hidden = true;
-        }
         renderOccurrences(
             plannedList,
             overview.plannedOccurrences,
@@ -976,8 +970,17 @@ function transactionRow(transaction, withActions) {
         .join(" · ");
     row.append(categoryBadge(transaction.category, transaction.type), itemMain(title, meta || typeLabel(transaction.type)),
         amountElement(transaction.amount, transaction.type));
+    if (transaction.recurringItemId !== null) {
+        row.querySelector(".item-title").append(" ", el("span", "tag", "wiederkehrend"));
+    }
     if (!withActions) return row;
     const actions = el("div", "item-actions");
+    if (transaction.recurringItemId !== null) {
+        // A paid fixed cost belongs to its recurring item: undoing makes it open again.
+        actions.append(makeButton("Rückgängig", () => undoOccurrence(transaction), "btn btn-small btn-danger"));
+        row.append(actions);
+        return row;
+    }
     actions.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
     actions.append(makeButton("Löschen", async () => {
         const name = transaction.description || transaction.category || "diese Buchung";
@@ -993,6 +996,22 @@ function transactionRow(transaction, withActions) {
     }, "btn btn-small btn-danger"));
     row.append(actions);
     return row;
+}
+
+// Takes back "received" or "paid": the booking is removed and the fixed cost is open again.
+async function undoOccurrence(transaction) {
+    const what = transaction.type === "INCOME" ? "erhalten" : "bezahlt";
+    if (!(await confirmDialog(`„${transaction.description}“ vom ${formatDate(transaction.occurrenceDate)} doch nicht ${what}? Die Fälligkeit ist dann wieder offen.`))) return;
+    try {
+        await request(`/api/recurring-items/${transaction.recurringItemId}/occurrences/${transaction.occurrenceDate}/complete`, {
+            method: "DELETE"
+        });
+        showMessage(transactionMessage, "");
+        showToast(`„${transaction.description}“ ist wieder offen.`);
+        await Promise.all([loadTransactions(), loadOverview(), loadRecurringItems()]);
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    }
 }
 
 function renderTransactionList() {
@@ -1148,12 +1167,12 @@ async function loadRecurringItems() {
                 }
             }));
             actions.append(makeButton("Löschen", async () => {
-                if (!await confirmDialog(`Möchtest du „${item.description}“ wirklich löschen?`)) return;
+                if (!await confirmDialog(`Möchtest du „${item.description}“ wirklich löschen? Bereits bezahlte Monate bleiben als normale Buchungen erhalten.`)) return;
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
                     showMessage(recurringMessage, "");
                     showToast("Wiederkehrende Position gelöscht.");
-                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                    await Promise.all([loadRecurringItems(), loadOverview(), loadTransactions()]);
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }
@@ -1275,7 +1294,7 @@ function renderSavingsGoal(goal, index) {
                 body: JSON.stringify({ amount: contribution.value })
             });
             showMessage(savingsMessage, "");
-            showToast("Einzahlung erfasst.");
+            showToast("Eingezahlt. Der Betrag ist jetzt von deinem Kontostand beiseitegelegt.");
             await Promise.all([loadSavingsGoals(), loadOverview()]);
         } catch (error) {
             showMessage(savingsMessage, Object.values(error.fieldErrors)[0] ?? error.message, true);
@@ -1285,7 +1304,10 @@ function renderSavingsGoal(goal, index) {
     const actions = el("div", "item-actions");
     actions.append(makeButton("Bearbeiten", () => editSavingsGoal(goal)));
     actions.append(makeButton("Löschen", async () => {
-        if (!(await confirmDialog(`Möchtest du das Sparziel „${goal.name}“ wirklich löschen?`))) return;
+        const back = Number(goal.savedAmount) > 0
+            ? ` Die ${currency.format(goal.savedAmount)} kommen zurück auf deinen Kontostand.`
+            : "";
+        if (!(await confirmDialog(`Möchtest du das Sparziel „${goal.name}“ wirklich löschen?${back}`))) return;
         try {
             await request(`/api/savings-goals/${goal.id}`, { method: "DELETE" });
             showMessage(savingsMessage, "");

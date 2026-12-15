@@ -166,9 +166,7 @@ class MonthlyOverviewIntegrationTest {
         mockMvc.perform(get("/api/overview").param("month", "2026-02"))
                 .andExpect(jsonPath("$.hasOpeningBalance", is(false)))
                 .andExpect(jsonPath("$.hasMonthlyData", is(false)))
-                .andExpect(jsonPath("$.estimatedBalance", nullValue()))
-                .andExpect(jsonPath("$.savingsMonthlyNeeded", nullValue()))
-                .andExpect(jsonPath("$.savingsCovered", nullValue()));
+                .andExpect(jsonPath("$.estimatedBalance", nullValue()));
     }
 
     private void saveOpeningBalance(String amount, String date) throws Exception {

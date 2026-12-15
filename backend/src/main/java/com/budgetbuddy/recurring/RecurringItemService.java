@@ -66,9 +66,36 @@ public class RecurringItemService {
         return RecurringItemResponse.from(item);
     }
 
+    /**
+     * Deletes the item. Occurrences that were already paid or received stay as
+     * normal bookings, so the balance of past months does not change.
+     */
     @Transactional
     public void delete(Long id) {
-        recurringItems.delete(getItem(id));
+        RecurringItem item = getItem(id);
+        transactions.findByRecurringItemId(id).forEach(CompletedTransaction::detachFromRecurringItem);
+        recurringItems.delete(item);
+    }
+
+    /**
+     * Undoes "received" or "paid" for an occurrence: its booking is deleted and the
+     * occurrence is open again. Only the latest completed occurrence of an item can
+     * be undone, so no gap appears between completed occurrences.
+     */
+    @Transactional
+    public void undoOccurrence(Long id, LocalDate occurrenceDate) {
+        RecurringItem item = recurringItems.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Wiederkehrende Position nicht gefunden."));
+        CompletedTransaction transaction = transactions.findByRecurringItemIdAndOccurrenceDate(id, occurrenceDate)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diese Fälligkeit ist nicht als erledigt erfasst."));
+        if (transactions.existsByRecurringItemIdAndOccurrenceDateAfter(id, occurrenceDate)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Bitte mach zuerst die spätere Fälligkeit dieser Position rückgängig."
+            );
+        }
+        transactions.delete(transaction);
+        item.reopen(occurrenceDate);
     }
 
     @Transactional

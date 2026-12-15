@@ -141,7 +141,6 @@
             </article>
             <p id="opening-message" class="message notice" role="status" aria-live="polite"></p>
 
-            <p id="savings-status" class="message insight" role="status" aria-live="polite" hidden></p>
 
             <div class="grid grid-dash">
                 <article class="card">
@@ -161,7 +160,7 @@
                     <div class="card-head">
                         <div>
                             <h3>Ausgaben nach Kategorie</h3>
-                            <p class="card-meta">Einmalige Ausgaben im <span class="period-name">ausgewählten Monat</span></p>
+                            <p class="card-meta">Alle Ausgaben im <span class="period-name">ausgewählten Monat</span></p>
                         </div>
                     </div>
                     <div id="category-chart" class="category-chart"></div>
@@ -231,12 +230,12 @@
             </article>
             <details class="explain">
                 <summary>Wie wird gerechnet?</summary>
-                <p>„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben im ausgewählten Zeitraum. Die Sparquote ist dieser Rest im Verhältnis zu allen Einnahmen. „Aktueller Kontostand“ ist dein Startsaldo plus alle Buchungen bis heute, unabhängig vom gewählten Zeitraum. Der Kontostand wird fortlaufend ab deinem Startsaldo berechnet: Der Endstand eines Monats ist der Anfangsstand des nächsten, auch über den Jahreswechsel. Der Zeitraum ändert nur, was angezeigt wird.</p>
+                <p>„Geplant verbleibend“ = abgeschlossene Einnahmen + geplante Einnahmen − abgeschlossene Ausgaben − geplante Ausgaben im ausgewählten Zeitraum. Die Sparquote ist dieser Rest im Verhältnis zu allen Einnahmen. „Aktueller Kontostand“ ist dein Startsaldo plus alle Buchungen bis heute, unabhängig vom gewählten Zeitraum. Geld, das du in Sparziele einzahlst, ist wie bei einem Unterkonto beiseitegelegt: Es zählt nicht mehr zum Kontostand, ist aber auch keine Ausgabe. Der Kontostand wird fortlaufend ab deinem Startsaldo berechnet: Der Endstand eines Monats ist der Anfangsstand des nächsten, auch über den Jahreswechsel. Der Zeitraum ändert nur, was angezeigt wird.</p>
             </details>
         </section>
 
         <!-- Buchungen -->
-        <section id="view-buchungen" class="view" data-title="Buchungen" data-eyebrow="Einmalige Einnahmen und Ausgaben" aria-labelledby="transaction-heading" hidden>
+        <section id="view-buchungen" class="view" data-title="Buchungen" data-eyebrow="Alle Einnahmen und Ausgaben" aria-labelledby="transaction-heading" hidden>
             <div class="grid grid-form">
                 <article class="card form-card">
                     <h2 id="transaction-heading" class="card-title">Neue Buchung</h2>
@@ -390,7 +389,7 @@
                     </div>
                 </form>
                 <p id="savings-message" class="message" role="status" aria-live="polite"></p>
-                <p class="hint">Die monatliche Sparrate verteilt den noch fehlenden Betrag auf die Monate bis zum Zielmonat.</p>
+                <p class="hint">Die monatliche Sparrate verteilt den noch fehlenden Betrag auf die Monate bis zum Zielmonat. Was du einzahlst, wird wie bei einem Unterkonto von deinem Kontostand beiseitegelegt.</p>
             </article>
         </section>
 

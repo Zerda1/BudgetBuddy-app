@@ -8,6 +8,7 @@ import com.budgetbuddy.recurring.CompletedTransactionRepository;
 import com.budgetbuddy.recurring.RecurringItemService;
 import com.budgetbuddy.recurring.RecurringOccurrence;
 import com.budgetbuddy.recurring.TransactionType;
+import com.budgetbuddy.savingsgoal.SavingsContribution;
 import com.budgetbuddy.savingsgoal.SavingsGoalService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,9 +63,10 @@ public class MonthlyOverviewService {
         List<CompletedTransaction> loaded = transactions
                 .findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(loadFrom, periodEnd);
         List<CompletedTransaction> periodTransactions = between(loaded, periodStart, periodEnd);
+        List<SavingsContribution> savings = savingsGoals.contributions();
         RunningBalance balance = openingBalance == null
-                ? new RunningBalance(null, null, loaded)
-                : new RunningBalance(openingBalance.getAmount(), openingBalance.getEffectiveDate(), loaded);
+                ? new RunningBalance(null, null, loaded, savings)
+                : new RunningBalance(openingBalance.getAmount(), openingBalance.getEffectiveDate(), loaded, savings);
 
         BigDecimal income = sum(periodTransactions, TransactionType.INCOME);
         BigDecimal expenses = sum(periodTransactions, TransactionType.EXPENSE);
@@ -80,20 +82,17 @@ public class MonthlyOverviewService {
         BigDecimal plannedExpenses = sumOccurrences(planned, TransactionType.EXPENSE);
         BigDecimal plannedRemaining = income.add(plannedIncome).subtract(expenses).subtract(plannedExpenses);
 
-        // The savings rate is per month, so it is only compared for a single month.
-        YearMonth singleMonth = period.singleMonth();
-        boolean showSavings = singleMonth != null && !savingsGoals.list().isEmpty();
-        BigDecimal savingsNeeded = showSavings ? savingsGoals.monthlyAmountNeededFor(singleMonth) : null;
+        BigDecimal endBalance = balance.atEndOf(period.to());
 
         return new MonthlyOverviewResponse(
-                singleMonth,
+                period.singleMonth(),
                 period.from(),
                 period.to(),
                 income,
                 expenses,
                 income.subtract(expenses),
                 balance.atStartOf(period.from()),
-                balance.atEndOf(period.to()),
+                endBalance,
                 openingBalance == null ? null : openingBalance.getEffectiveDate(),
                 plannedIncome,
                 plannedExpenses,
@@ -102,10 +101,12 @@ public class MonthlyOverviewService {
                 !periodTransactions.isEmpty() || !planned.isEmpty(),
                 planned.stream().map(PlannedOccurrenceResponse::from).toList(),
                 overdue.stream().map(PlannedOccurrenceResponse::from).toList(),
-                savingsNeeded,
-                showSavings ? plannedRemaining.compareTo(savingsNeeded) >= 0 : null,
                 months(period, periodTransactions, balance),
-                currentBalance(openingBalance, today),
+                currentBalance(openingBalance, today, savings),
+                savings.stream()
+                        .filter(saving -> !saving.getContributionDate().isAfter(today))
+                        .map(SavingsContribution::getAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
                 sumOccurrences(
                         recurringItems.findOpenOccurrencesBefore(YearMonth.from(today).plusMonths(1).atDay(1)),
                         TransactionType.EXPENSE
@@ -114,7 +115,7 @@ public class MonthlyOverviewService {
     }
 
     /** Balance at the end of today, whatever period is shown. */
-    private BigDecimal currentBalance(OpeningBalance openingBalance, LocalDate today) {
+    private BigDecimal currentBalance(OpeningBalance openingBalance, LocalDate today, List<SavingsContribution> savings) {
         if (openingBalance == null) {
             return null;
         }
@@ -122,7 +123,7 @@ public class MonthlyOverviewService {
         List<CompletedTransaction> untilToday = from.isAfter(today)
                 ? List.of()
                 : transactions.findByTransactionDateGreaterThanEqualAndTransactionDateLessThan(from, today.plusDays(1));
-        return new RunningBalance(openingBalance.getAmount(), from, untilToday).atEndOf(today);
+        return new RunningBalance(openingBalance.getAmount(), from, untilToday, savings).atEndOf(today);
     }
 
     /** One row per calendar month, cut to the period at its first and last month. */

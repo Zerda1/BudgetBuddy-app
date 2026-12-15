@@ -80,6 +80,14 @@ public class RecurringItem {
     }
 
     /**
+     * Makes {@code occurrenceDate} open again after its payment was undone.
+     * The intended day of the month is kept.
+     */
+    public void reopen(LocalDate occurrenceDate) {
+        this.nextOccurrenceDate = occurrenceDate;
+    }
+
+    /**
      * Lists the monthly occurrences from the next occurrence date up to, but
      * excluding, {@code toExclusive}. Each occurrence keeps the intended day of
      * the month; in shorter months it falls on the last day instead.
