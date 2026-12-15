@@ -8,9 +8,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="/tokens.css?v=2026-12-13b">
-    <link rel="stylesheet" href="/styles.css?v=2026-12-13b">
-    <script src="/app.js?v=2026-12-13b" defer></script>
+    <link rel="stylesheet" href="/tokens.css?v=2026-12-15">
+    <link rel="stylesheet" href="/styles.css?v=2026-12-15">
+    <script src="/app.js?v=2026-12-15" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#content">Zum Inhalt springen</a>
@@ -394,8 +394,8 @@
             </article>
         </section>
 
-        <!-- CSV-Import -->
-        <section id="view-import" class="view" data-title="CSV-Import" data-eyebrow="Kontoauszug auf einmal übernehmen" aria-labelledby="import-heading" hidden>
+        <!-- Import: CSV (#14) und PDF-Kontoauszug (#15) -->
+        <section id="view-import" class="view" data-title="Import" data-eyebrow="Kontoauszug auf einmal übernehmen" aria-labelledby="import-heading" hidden>
             <ol class="steps" aria-hidden="true">
                 <li class="step is-active" data-step="1"><span>1</span>Datei wählen</li>
                 <li class="step" data-step="2"><span>2</span>Spalten prüfen</li>
@@ -407,10 +407,10 @@
                     <div class="field">
                         <label for="import-file" class="dropzone">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
-                            <strong>CSV-Datei auswählen</strong>
-                            <span id="import-file-name">Export von Raiffeisen, Bank Austria oder eine eigene Tabelle</span>
+                            <strong>CSV- oder PDF-Datei auswählen</strong>
+                            <span id="import-file-name">CSV-Export deiner Bank, eine eigene Tabelle oder ein PDF-Kontoauszug</span>
                         </label>
-                        <input id="import-file" class="file-input" name="file" type="file" accept=".csv,.txt,text/csv" required aria-describedby="import-file-error">
+                        <input id="import-file" class="file-input" name="file" type="file" accept=".csv,.txt,.pdf,text/csv,application/pdf" required aria-describedby="import-file-error">
                         <p id="import-file-error" class="field-error" hidden></p>
                     </div>
                     <div class="button-row">
@@ -422,7 +422,7 @@
                     <p id="import-bank-name" class="badge-ok"></p>
                     <button id="import-show-mapping" class="btn btn-outline btn-small" type="button">Spalten anpassen</button>
                 </div>
-                <p class="hint">Exporte von Raiffeisen (Mein ELBA) und Bank Austria werden automatisch erkannt. Sonst muss die erste Zeile die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst.</p>
+                <p class="hint">Exporte von Raiffeisen (Mein ELBA) und Bank Austria werden automatisch erkannt. Sonst muss die erste Zeile die Spaltennamen enthalten. Spalten getrennt mit Semikolon, Komma oder Tab. Bei PDF-Kontoauszügen werden Zeilen mit Datum vorne und Betrag hinten erkannt; gescannte PDFs (nur Bilder) gehen nicht. Es wird erst gespeichert, wenn du in Schritt 3 bestätigst, und du kannst jede Zeile vorher korrigieren.</p>
             </article>
 
             <article id="import-mapping-card" class="card" aria-labelledby="import-mapping-heading" hidden>
