@@ -70,6 +70,9 @@ class SavingsGoalIntegrationTest {
     private SavingsGoalRepository goals;
 
     @Autowired
+    private SavingsGoalService service;
+
+    @Autowired
     private CompletedTransactionRepository transactions;
 
     @Autowired
@@ -228,33 +231,48 @@ class SavingsGoalIntegrationTest {
     }
 
     @Test
-    void overviewShowsWhetherPlannedRemainingCoversMonthlySavings() throws Exception {
-        createLaptopGoal();
-        mockMvc.perform(post("/api/transactions")
+    void contributionLeavesTheBalanceLikeASubAccountAndComesBackOnDelete() throws Exception {
+        mockMvc.perform(put("/api/opening-balance")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"amount":150.00,"category":"Nebenjob","type":"INCOME","transactionDate":"2099-02-05"}
+                                {"amount":10000.00,"effectiveDate":"2099-01-01"}
+                                """))
+                .andExpect(status().isOk());
+        String id = createLaptopGoal();
+        mockMvc.perform(post("/api/savings-goals/" + id + "/contributions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":1200.00}
                                 """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/overview").param("month", "2099-02"))
-                .andExpect(jsonPath("$.plannedRemaining", is(150.00)))
-                .andExpect(jsonPath("$.savingsMonthlyNeeded", is(200.00)))
-                .andExpect(jsonPath("$.savingsCovered", is(false)));
+        // The money is put aside, not spent: lower balance, no expense.
+        mockMvc.perform(get("/api/overview").param("month", "2099-01"))
+                .andExpect(jsonPath("$.currentBalance", is(8800.00)))
+                .andExpect(jsonPath("$.savedInGoals", is(1200.00)))
+                .andExpect(jsonPath("$.estimatedBalance", is(8800.00)))
+                .andExpect(jsonPath("$.completedExpenses", is(0)))
+                .andExpect(jsonPath("$.months[0].startBalance", is(10000.00)));
 
-        mockMvc.perform(post("/api/recurring-items")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"description":"Gehalt","amount":100.00,"category":"Gehalt","type":"INCOME","nextOccurrenceDate":"2099-02-28"}
-                                """))
-                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/savings-goals/" + id)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/overview").param("month", "2099-02"))
-                .andExpect(jsonPath("$.plannedRemaining", is(250.00)))
-                .andExpect(jsonPath("$.savingsCovered", is(true)));
+        mockMvc.perform(get("/api/overview").param("month", "2099-01"))
+                .andExpect(jsonPath("$.currentBalance", is(10000.00)))
+                .andExpect(jsonPath("$.savedInGoals", is(0)));
+    }
 
-        // After the target month the goal no longer needs monthly savings.
-        mockMvc.perform(get("/api/overview").param("month", "2099-08"))
-                .andExpect(jsonPath("$.savingsMonthlyNeeded", is(0)));
+    @Test
+    void savingsWithoutDateAreTakenOffTheBalanceOnce() {
+        SavingsGoal goal = new SavingsGoal("Alt", new BigDecimal("500.00"), java.time.LocalDate.of(2099, 6, 30));
+        goals.save(goal);
+        goals.flush();
+        org.springframework.test.util.ReflectionTestUtils.setField(goal, "savedAmount", new BigDecimal("300.00"));
+        goals.saveAndFlush(goal);
+
+        service.recordUndatedSavings();
+        service.recordUndatedSavings();
+
+        assertEquals(1, service.contributions().size());
+        assertEquals(0, new BigDecimal("300.00").compareTo(service.contributions().get(0).getAmount()));
     }
 }
