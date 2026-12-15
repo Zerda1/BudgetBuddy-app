@@ -15,8 +15,7 @@ the current MVP scope.
 
 The MVP combines one-time income and expenses, recurring income and fixed
 expenses, an opening balance, and a monthly overview in one application.
-Planned follow-up work includes CSV import, with PDF import and spending
-insights as later enhancements.
+CSV transaction import and PDF bank statement import are implemented.
 
 ## One application entry point
 
@@ -27,19 +26,18 @@ There is no separate root-level HTML app to launch.
 ## Branch model
 
 Use `main` as the shared integration branch and create short-lived
-`feature/<name>` branches for individual changes. Merge reviewed work back to
-`main` through pull requests. The `features` branch currently contains the
-Spring Boot MVP; `feature/monthly-budget-mvp` contains the same implementation.
-After the MVP is merged into `main`, avoid keeping both as parallel,
-long-lived integration branches.
+`feature/<name>` or `fix/<name>` branches for individual changes. Merge work
+back to `main` only through a pull request with review.
+`feature/monthly-budget-mvp` remains available as a comparison branch for the
+course exercise.
 
-## MVP implementation
+## Features
 
 The backend uses Java 21, Spring Boot 3.4, and Maven. Its static HTML, CSS, and
 vanilla JavaScript frontend is served directly from Spring Boot. PostgreSQL is
 the default runtime database; integration tests use an in-memory H2 database.
 
-The current vertical slice covers:
+Implemented features:
 
 - [#11: Set an opening balance](https://github.com/Zerda1/BudgetBuddy-app/issues/11):
   stores one personal opening balance and its effective date.
@@ -53,6 +51,18 @@ The current vertical slice covers:
 - One-time income and expense entries can be created, edited, and deleted in
   the same Spring Boot application. They are included in the monthly overview
   and estimated balance.
+- The dashboard presents KPI cards, an income-versus-expenses chart, a
+  category doughnut chart, and period filters.
+- CSV import automatically recognises Bank Austria and Raiffeisen exports.
+  Other banks can be imported with manual column mapping; category suggestions
+  are provided for imported transactions.
+- PDF bank statement import supports text-based PDFs; scanned image-only PDFs
+  are not supported.
+- Savings-goal contributions reduce the account balance and appear as "in
+  savings goals." Like money in sub-accounts, they are not expenses. Deleting a
+  goal returns its contributions to the account balance.
+- A paid recurring fixed-cost occurrence can be undone: its booking is removed
+  and the occurrence becomes open again.
 
 The interface labels the balance as an estimate, not a live bank balance.
 Recurring occurrences and one-time transactions are shown separately so
@@ -66,11 +76,16 @@ With Java 21 and Maven, start the local H2 profile:
 
 ```sh
 cd backend
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+mvn clean spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-Open `http://localhost:8080`. The local H2 database is in memory and resets when
-the application stops. By default, the application uses PostgreSQL at
+The `clean` goal removes old build output so that an outdated build is not
+mistaken for the current version. In VS Code, you can also use **Terminal →
+Run Task → "BudgetBuddy starten"** (configured in `.vscode/tasks.json`). After
+an update, open the app in a private window or hard-reload the page.
+
+Open `http://localhost:8080`. The local H2 database is in memory and resets
+when the application stops. By default, the application uses PostgreSQL at
 `jdbc:postgresql://localhost:5432/budgetbuddy` with username and password
 `budgetbuddy`. Override `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`,
 and `SPRING_DATASOURCE_PASSWORD` to use another database.
@@ -102,6 +117,10 @@ docker run --detach \
   --env SPRING_JPA_HIBERNATE_DDL_AUTO=update \
   budgetbuddy:1.0
 ```
+
+Without the `SPRING_DATASOURCE_*` variables, the app tries to connect to
+PostgreSQL at `localhost:5432` and will not start, because the default profile
+uses PostgreSQL.
 
 Open <http://127.0.0.1:8080>. The database configuration is supplied through
 Spring environment variables; the application code and default PostgreSQL
@@ -144,7 +163,27 @@ port 8080 in a separate command window. Keep that window open and visit
 | Florentina Hajdini | Scrum Master |
 | Zerda Öztürk | Product Owner |
 
+## Scrum workflow
+
+The backlog is tracked as GitHub Issues with MoSCoW labels (`Must`, `Should`,
+`Could`, `Won't`) and Story Points. See the [backlog overview](docs/backlog.md).
+Sprints are tracked as GitHub Milestones. View work on the
+[Project Board](https://github.com/users/Zerda1/projects/1/views/1).
+
+**Definition of Done:** Code is merged into `main` via a reviewed pull request,
+tests pass with `mvn verify` (including CI in
+[`.github/workflows/maven.yml`](.github/workflows/maven.yml)), acceptance
+criteria are met, and the issue is closed.
+
+## Repository structure
+
+- `backend/` — Spring Boot application, with the frontend in
+  `src/main/resources/static/`
+- `docs/` — backlog, product vision, personas, status, and deployment review
+- `team/` — team member profiles
+- `scripts/` — project scripts
+- `Dockerfile` — local Docker image definition
+- `start.bat` — Windows startup script
+
 ## Next planned features
-- CSV transaction import
-- PDF statement import (later)
-- Spending pattern recognition and savings insights (later)
+- See the open issues on the project board.
