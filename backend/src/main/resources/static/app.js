@@ -976,8 +976,17 @@ function transactionRow(transaction, withActions) {
         .join(" · ");
     row.append(categoryBadge(transaction.category, transaction.type), itemMain(title, meta || typeLabel(transaction.type)),
         amountElement(transaction.amount, transaction.type));
+    if (transaction.recurringItemId !== null) {
+        row.querySelector(".item-title").append(" ", el("span", "tag", "wiederkehrend"));
+    }
     if (!withActions) return row;
     const actions = el("div", "item-actions");
+    if (transaction.recurringItemId !== null) {
+        // A paid fixed cost belongs to its recurring item: undoing makes it open again.
+        actions.append(makeButton("Rückgängig", () => undoOccurrence(transaction), "btn btn-small btn-danger"));
+        row.append(actions);
+        return row;
+    }
     actions.append(makeButton("Bearbeiten", () => editTransaction(transaction)));
     actions.append(makeButton("Löschen", async () => {
         const name = transaction.description || transaction.category || "diese Buchung";
@@ -993,6 +1002,22 @@ function transactionRow(transaction, withActions) {
     }, "btn btn-small btn-danger"));
     row.append(actions);
     return row;
+}
+
+// Takes back "received" or "paid": the booking is removed and the fixed cost is open again.
+async function undoOccurrence(transaction) {
+    const what = transaction.type === "INCOME" ? "erhalten" : "bezahlt";
+    if (!(await confirmDialog(`„${transaction.description}“ vom ${formatDate(transaction.occurrenceDate)} doch nicht ${what}? Die Fälligkeit ist dann wieder offen.`))) return;
+    try {
+        await request(`/api/recurring-items/${transaction.recurringItemId}/occurrences/${transaction.occurrenceDate}/complete`, {
+            method: "DELETE"
+        });
+        showMessage(transactionMessage, "");
+        showToast(`„${transaction.description}“ ist wieder offen.`);
+        await Promise.all([loadTransactions(), loadOverview(), loadRecurringItems()]);
+    } catch (error) {
+        showMessage(transactionMessage, error.message, true);
+    }
 }
 
 function renderTransactionList() {
@@ -1148,12 +1173,12 @@ async function loadRecurringItems() {
                 }
             }));
             actions.append(makeButton("Löschen", async () => {
-                if (!await confirmDialog(`Möchtest du „${item.description}“ wirklich löschen?`)) return;
+                if (!await confirmDialog(`Möchtest du „${item.description}“ wirklich löschen? Bereits bezahlte Monate bleiben als normale Buchungen erhalten.`)) return;
                 try {
                     await request(`/api/recurring-items/${item.id}`, { method: "DELETE" });
                     showMessage(recurringMessage, "");
                     showToast("Wiederkehrende Position gelöscht.");
-                    await Promise.all([loadRecurringItems(), loadOverview()]);
+                    await Promise.all([loadRecurringItems(), loadOverview(), loadTransactions()]);
                 } catch (error) {
                     showMessage(recurringMessage, error.message, true);
                 }

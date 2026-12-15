@@ -84,6 +84,15 @@ public class CompletedTransaction {
         this.transactionDate = date;
     }
 
+    /**
+     * Turns a paid occurrence into a normal booking, for example when its
+     * recurring item is deleted. The amount stays in the balance.
+     */
+    public void detachFromRecurringItem() {
+        this.recurringItemId = null;
+        this.occurrenceDate = null;
+    }
+
     public Long getId() {
         return id;
     }
